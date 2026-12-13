@@ -1,0 +1,145 @@
+# Where each file in assets/ and vendor/ came from, one entry per file. The field names are the
+# provenance record's, so the entries carry over when the game grows.
+# - path: assets/hit.wav      # relative to this game's folder
+#   origin: ai                # ai | bought | cc0 | you | outsourced | template | plugin | licensed | code | unknown
+#   tool: "what made or fetched it: the generator, or the script for code"
+#   model: "the model ID, when a model made it or an AI wrote its code"
+#   source: {vendor: "who made or sold it", product: "its name", url: "where from"}   # a download
+#   licence: {id: CC0-1.0}    # a download: the SPDX id where one exists
+#   date: 2026-01-31
+#   ships: true               # false for a file only the build uses
+#   placeholder: true         # until it is replaced; leave the line out otherwise
+- path: vendor/eb-garamond/eb-garamond-latin-400-normal.woff2
+  origin: licensed
+  tool: "npm pack @fontsource/eb-garamond@5.1.0"
+  source: {vendor: "Georg Duffner / Octavio Pardo via Fontsource", product: "EB Garamond", url: "https://www.npmjs.com/package/@fontsource/eb-garamond"}
+  licence: {id: OFL-1.1}
+  date: 2026-12-13
+  ships: true
+# the other five files in vendor/eb-garamond/ (latin 400 italic, latin 700, vietnamese 400, 400 italic, 700) share this entry's origin; OFL.txt is the licence
+- path: assets/music/title.mp3
+  origin: you
+  tool: "Suno AI, made by the person from the prompt in this conversation"
+  source: {product: "The Shadowed Altar"}
+  date: 2026-12-13
+  ships: true
+- path: assets/music/reveal.mp3
+  origin: you
+  tool: "Suno AI, made by the person from the prompt in this conversation"
+  source: {product: "Card Reveal Ostinato"}
+  date: 2026-12-13
+  ships: true
+- path: assets/music/day.mp3
+  origin: you
+  tool: "Suno AI, made by the person from the prompt in this conversation"
+  source: {product: "Sunlight Through Stained Glass"}
+  date: 2026-12-13
+  ships: true
+- path: assets/music/night.mp3
+  origin: you
+  tool: "Suno AI, made by the person from the prompt in this conversation"
+  source: {product: "The Ostinato of Dread"}
+  date: 2026-12-13
+  ships: true
+- path: assets/music/kings.mp3
+  origin: you
+  tool: "Suno AI, made by the person from the prompt in this conversation"
+  source: {product: "The Oath of Iron"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/place.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "gBmNyyw8HxHyXo7YJk00"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/draw.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "JNLldlo2WBtqqyYHK3uu"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/shuffle.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "xOJNA39iW9JDLdqPSERW"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/reveal.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "EWvGF7oQUAugDkHFyW6v"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/hit.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "Umd72gkVYXQkvNZeE72m"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/backlash.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "UwY3ebOH5PYExcCxEuFk"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/shield.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "Hw6owUwD0leGWFwPVoQ9"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/heal.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "72NVBurVxqWvI1m93Hvj"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/curse.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "XydXZH0IV4p2i3rOq4t1"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/spirit.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "nQmxFy3khK6m1nNUVelV"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/bell.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "6WYyssup1qsWbJkxmBH2"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/win.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "o3xoltf3bkSgx0btuUBY"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/lose.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "gJdmFObyn3ltDZhH4gz5"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/glass.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "5w6CQOhgINDpuf04LK4k"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/kingbell.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "pGuUxj8aqif6ynigv4wW"}
+  date: 2026-12-13
+  ships: true
+- path: assets/sfx/toll.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "hpn6Qv5aikUFtBZVaSEc"}
+  date: 2026-12-13
+  ships: true
