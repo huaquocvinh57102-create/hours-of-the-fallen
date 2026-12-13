@@ -1,0 +1,10 @@
+# Render Blueprint: one free Node web service running the game server.
+services:
+  - type: web
+    name: hours-of-the-fallen
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
