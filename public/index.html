@@ -237,6 +237,7 @@ function onlineResult(m) {
   const S = state, G = S && S.G; if (!G) return;
   S.pick = null; S.view = null; S.swapMode = false;
   S.plays = m.plays; S.turnPlayed = G.turn; S.hourPlayed = G.hour;
+  S.spBefore = [G.p[0].spirit, G.p[1].spirit].map(x => x && { ...x });
   applyView(G, m.mid);
   S.slots = [null, null, null]; S.pendItem = null; S.pendSpirit = null; S.sealK = -1;
   S.netEnd = m.endLog; S.netNext = m.next; NET.swapsLeft = m.swapsLeft;
@@ -3057,6 +3058,7 @@ function doReveal() {
   const plays = [S.slots.map((c, k) => c ? { card: c, ab: S.abs[k], slot: k, tgt: TARGETED.has(D[c.id].abil[S.abs[k]].fx) ? S.tgts[k] : undefined, seal: k === S.sealK } : null).filter(Boolean), S.ai.plays.map((x, i) => ({ card: x.card, ab: x.ab, slot: i, tgt: x.tgt, seal: !!x.seal }))];
   S.plays = plays; S.turnPlayed = G.turn; S.hourPlayed = G.hour;
   const log = [];
+  S.spBefore = [me.spirit, op.spirit].map(x => x && { ...x });
   if (S.pendSpirit) { placeSpirit(G, 0, S.pendSpirit, S.spAb, log); S.pendSpirit = null; } else if (me.spirit) me.spirit.ab = S.spAb;
   if (S.ai.spirit) placeSpirit(G, 1, S.ai.spirit, S.ai.spAb, log); else if (op.spirit) op.spirit.ab = S.ai.spAb;
   S.pick = null;
@@ -3309,6 +3311,23 @@ function drawSpeaker(x, y, off) {
   else { ctx.beginPath(); ctx.arc(x + 2, y, 6, -0.8, 0.8); ctx.stroke(); ctx.beginPath(); ctx.arc(x + 2, y, 11, -0.8, 0.8); ctx.stroke(); }
   ctx.restore();
 }
+// While the turn plays out, a familiar stays on the table until its own moment in the reveal (it
+// shatters, is driven off or is seized exactly when that effect shows), whatever the rules already decided.
+function shownSpirit(s) {
+  const S = state, G = S.G, live = G.p[s].spirit;
+  if (!S.spBefore || !S.reveal || (G.phase !== 'reveal' && G.phase !== 'summary')) return live;
+  const cur = S.spBefore.slice();
+  const made = (side, id) => { if (!SPIRITS[id]) return null; const L = G.p[side].spirit; return L && L.id === id ? L : { id, left: tune.spiritTurns, fresh: false, ab: 0 }; };
+  for (let i = 0; i <= Math.min(S.ri, S.reveal.length - 1); i++) {
+    const e = S.reveal[i]; if (!e || !e.fx) continue;
+    if (e.fx === 'spiritIn') cur[e.s] = made(e.s, e.spirit);
+    else if (e.fx === 'shatter') cur[e.s] = null;
+    else if (e.fx === 'nullSpirit' && e.spirit) cur[e.to] = null; // (without a familiar named, it found none)
+    else if (e.fx === 'stealSpirit' && e.spirit) { cur[e.s] = made(e.s, e.spirit); cur[e.to] = null; }
+  }
+  const c = cur[s];
+  return c && live && live.id === c.id && (!c.card || !live.card || c.card.uid === live.card.uid) ? live : c;
+}
 // The right column: where each side's familiar stands (opponent above, you below), and the two buttons.
 function drawSpiritColumn() {
   const S = state, G = S.G;
@@ -3316,7 +3335,7 @@ function drawSpiritColumn() {
     const P = G.p[s], x = 1046, w = 140, h = 196;
     ctx.strokeStyle = 'rgba(159,208,255,0.3)'; ctx.setLineDash([6, 5]); rrect(x, y, w, h, 10); ctx.stroke(); ctx.setLineDash([]);
     const pend = s === 0 && G.phase === 'plan' ? S.pendSpirit : null;
-    const sp = pend ? { id: spOf(pend), left: tune.spiritTurns, fresh: false } : P.spirit;
+    const sp = pend ? { id: spOf(pend), left: tune.spiritTurns, fresh: false } : shownSpirit(s);
     if (sp) {
       const showAb = s === 0 ? (G.phase === 'plan' ? S.spAb : sp.ab) : (G.phase !== 'plan' ? sp.ab : undefined);
       drawSpiritAura(sp.id, x, y, w, h, S.t);
