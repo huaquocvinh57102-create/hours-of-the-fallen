@@ -1069,7 +1069,7 @@ function spiritPlay(P) { return P.spirit && P.spirit.card && P.spirit.left > 0 &
 function placeSpirit(G, s, card, abI, log) {
   const P = G.p[s], id = spOf(card), Sp = SPIRITS[id];
   const lg = (title, txt, kind, fx, more = {}) => { if (log) log.push({ s, uid: card.uid, id: card.id, title, txt, kind, fx, to: s, spirit: id, sp: true, ...more, hp: [G.p[0].hp, G.p[1].hp] }); };
-  if (P.barren > 0) { P.hand.push(card); lg(`Tinh linh ${Sp.name}`, tr('Bị triệt sinh: tinh linh không đến được, lá trở về tay.', "Barren: the familiar cannot come; the card returns to hand."), 'disrupt', 'barren'); return; }
+  if (P.barren > 0) { P.hand.push(card); lg(tr(`Tinh linh ${Sp.name}`, `${Sp.name} familiar`), tr('Bị triệt sinh: tinh linh không đến được, lá trở về tay.', "Barren: the familiar cannot come; the card returns to hand."), 'disrupt', 'barren'); return; }
   if (P.spirit) lg(tr(`Tinh linh ${SPIRITS[P.spirit.id].name} vỡ tan`, `The ${SPIRITS[P.spirit.id].name} familiar shatters`), tr('Nhường chỗ cho tinh linh mới.', "It makes way for a new familiar."), 'disrupt', 'shatter', { spirit: P.spirit.id, uid: P.spirit.card ? P.spirit.card.uid : null });
   P.spirit = { id, card, left: tune.spiritTurns, fresh: false, ab: abI || 0 };
   lg(tr(`Tinh linh ${Sp.name} hiện thân`, `The ${Sp.name} familiar appears`), tr(`${Sp.d} Mỗi lượt dùng một chiêu, ở lại ${tune.spiritTurns} lượt.`, `${Sp.d} One ability each turn; it stays ${tune.spiritTurns} turns.`), 'spirit', 'spiritIn');
@@ -1933,7 +1933,7 @@ const WORD_COL = { backlash: '#ff4a2a', smash: '#ff5a2a', pierce: '#bfe8ff', sic
 // Called with each record as it is shown, on top of the quieter effects in spawnFx.
 function loudFx(e) {
   const S = state, to = e.to === undefined ? 1 - e.s : e.to, row = ROW_POS(to), mine = ROW_POS(e.s);
-  if (e.fx === 'spiritIn') { pop(`TINH LINH ${SPIRITS[e.spirit].name.toUpperCase()}!`, SPIRIT_POS(e.s).x - 120, SPIRIT_POS(e.s).y, SPIRITS[e.spirit].c, 44, { delay: 0.1 }); screenFlash(SPIRITS[e.spirit].c, 0.25); punch(0.03); return; }
+  if (e.fx === 'spiritIn') { pop(tr(`TINH LINH ${SPIRITS[e.spirit].name.toUpperCase()}!`, `${SPIRITS[e.spirit].name.toUpperCase()} FAMILIAR!`), SPIRIT_POS(e.s).x - 120, SPIRIT_POS(e.s).y, SPIRITS[e.spirit].c, 44, { delay: 0.1 }); screenFlash(SPIRITS[e.spirit].c, 0.25); punch(0.03); return; }
   if (e.fx === 'shatter') return; // only the glass speaks
   if (e.sp && e.spirit && SPIRITS[e.spirit]) { // a familiar's ability: its element flies to where it works
     const own = ['buff', 'shield', 'courage', 'foresee', 'block1', 'heal', 'cleanse', 'draw', 'clock'].includes(e.fx);
@@ -3412,7 +3412,7 @@ function drawViewer() {
     drawSpiritAura(c.spirit.id, x + (w - 170) / 2, y + 20, 170, 238, S.t);
     drawSpiritCard(c.spirit, x + (w - 170) / 2, y + 20, 170, S.t);
     ty = y + 20 + 238 + 32;
-    text(`Tinh linh ${Sp.name}`, W / 2, ty, 30, '#f0d9a8', 'center', 'bold'); ty += 28;
+    text(tr(`Tinh linh ${Sp.name}`, `${Sp.name} familiar`), W / 2, ty, 30, '#f0d9a8', 'center', 'bold'); ty += 28;
     text(tr(`${RARE_NAME[Sp.rare]} · ${c.inHand ? `đặt ra bàn, ở lại ${tune.spiritTurns} lượt rồi vỡ` : `còn ${c.spirit.left} lượt rồi vỡ`}`, `${RARE_NAME[Sp.rare]} · ${c.inHand ? `lay it on the table; it stays ${tune.spiritTurns} turns, then shatters` : `${c.spirit.left} turn${c.spirit.left > 1 ? 's' : ''} left before it shatters`}`), W / 2, ty, 17, RARE_COLOR[Sp.rare], 'center', 'italic'); ty += 32;
     text(tr('Luôn có', "Always on"), tx, ty, 20, '#f0d9a8', 'left', 'bold'); ty += 24;
     ty += wrapText(Sp.d, tx + 14, ty, tw - 14, 18, '#e8d8b8', 23) + 8;
