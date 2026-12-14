@@ -207,6 +207,13 @@ function currentDraft() {
   return { slots: S.slots.map((c, k) => (c && k < n ? { uid: c.uid, ab: S.abs[k], tgt: S.tgts[k], seal: k === S.sealK } : null)),
     item: S.pendItem ? S.pendItem.uid : null, spirit: S.pendSpirit ? S.pendSpirit.uid : null, spAb: S.spAb || 0 };
 }
+// After a reconnect: lay the cards back where this player had put them before the line dropped.
+function restoreDraft(d) {
+  const S = state; if (!d || !S || !S.G) return; const P = S.G.p[0];
+  const take = uid => { const k = P.hand.findIndex(c => c.uid === uid); return k < 0 ? null : P.hand.splice(k, 1)[0]; };
+  (d.slots || []).forEach((x, k) => { if (!x || k > 2) return; const c = take(x.uid); if (!c) return; S.slots[k] = c; S.abs[k] = x.ab || 0; S.tgts[k] = x.tgt || 0; if (x.seal) { S.sealK = k; P.sealId = c.id; } });
+  if (d.item != null) S.pendItem = take(d.item); if (d.spirit != null) { S.pendSpirit = take(d.spirit); S.spAb = d.spAb || 0; }
+}
 function syncOpDraft() { if (state && state.ai) state.ai.plays = Array.from({ length: NET.opDraft.n }, (_, k) => ({ card: { uid: -500 - k, id: '?' }, ab: 0 })); }
 function onlineResult(m) {
   const S = state, G = S && S.G; if (!G) return;
@@ -221,16 +228,23 @@ function onlineResult(m) {
 function netMessage(m) {
   const S = state;
   switch (m.t) {
-    case 'welcome': NET.token = m.token; NET.name = m.name; try { sessionStorage.setItem('hotf.token', m.token); } catch (e) {} if (!NET.on) netAfterWelcome(); break;
+    case 'welcome': NET.token = m.token; NET.name = m.name; try { sessionStorage.setItem('hotf.token', m.token); } catch (e) {}
+      if (!NET.on) netAfterWelcome();
+      else if (!m.inMatch && scene === 'play' && S && S.G && S.G.phase !== 'end') { // the server started afresh: this match is gone
+        NET.on = false; NET.lost = false; scene = 'online'; NET.screen = 'error';
+        NET.err = 'Máy chủ vừa khởi động lại nên trận đấu đã bị mất. Hãy tìm trận mới.'; NET.errTitle = 'Trận đấu đã mất';
+      }
+      break;
     case 'queued': NET.screen = 'queue'; break;
     case 'room': NET.code = m.code; NET.screen = 'room'; break;
     case 'cancelled': NET.screen = 'menu'; break;
     case 'error': NET.screen = 'error'; NET.err = m.msg; break;
     case 'start': startOnline(m); break;
-    case 'resume': startOnline(m); if (m.ready) state.waiting = true; NET.opReady = m.opReady; NET.opDraft = m.opDraft; syncOpDraft(); NET.deadlineAt = performance.now() + m.deadlineMs; break;
+    case 'resume': startOnline(m); restoreDraft(m.draft); if (m.ready) state.waiting = true; NET.opReady = m.opReady; NET.opDraft = m.opDraft; syncOpDraft(); NET.deadlineAt = performance.now() + m.deadlineMs; break;
     case 'deadline': NET.deadlineAt = performance.now() + m.ms; break;
     case 'timeup': if (S) { S.waiting = true; S.pick = null; } break;
-    case 'hand': if (S && S.G) { const P = S.G.p[0]; P.hand = m.hand; P.deck = Array.from({ length: m.deck }, (_, i) => ({ uid: -1000 - i, id: '?' })); S.swaps = NET.swapsLeft = m.swapsLeft; SFX.draw(1); S.handSeen = new Set(P.hand.map(c => c.uid)); } break;
+    case 'hand': if (S && S.G) { const P = S.G.p[0]; // the server's hand still holds the cards laid on the table this turn: keep those where they lie
+      const held = new Set([...S.slots, S.pendItem, S.pendSpirit].filter(Boolean).map(c => c.uid)); P.hand = m.hand.filter(c => !held.has(c.uid)); P.deck = Array.from({ length: m.deck }, (_, i) => ({ uid: -1000 - i, id: '?' })); S.swaps = NET.swapsLeft = m.swapsLeft; SFX.draw(1); S.handSeen = new Set(P.hand.map(c => c.uid)); } break;
     case 'opdraft': NET.opDraft = { n: m.n, item: m.item, spirit: m.spirit }; syncOpDraft(); break;
     case 'opready': NET.opReady = true; break;
     case 'result': onlineResult(m); break;
@@ -298,7 +312,8 @@ function domInput(key, x, y, w, h, o = {}) { // a real text box laid over the ca
   if (!el) {
     el = document.createElement('input'); el.type = 'text'; el.maxLength = o.max || 20; el.placeholder = o.placeholder || ''; el.value = o.value || '';
     el.autocomplete = 'off'; el.spellcheck = false;
-    Object.assign(el.style, { position: 'fixed', zIndex: 4, background: '#f3e7cc', color: '#2b1a0e', border: '2px solid #c9a24a', borderRadius: '6px', padding: '0 10px', boxSizing: 'border-box', fontFamily: '"EB Garamond", serif', outline: 'none', textAlign: o.center ? 'center' : 'left', letterSpacing: o.spaced ? '0.2em' : 'normal', textTransform: o.upper ? 'uppercase' : 'none' });
+    Object.assign(el.style, { position: 'fixed', zIndex: 4, background: 'rgba(14,12,15,0.92)', color: '#e6dcc8', border: '1px solid rgba(230,220,200,0.35)', borderRadius: '0', padding: '0 12px', caretColor: '#c0574d', boxSizing: 'border-box', fontFamily: '"EB Garamond", serif', outline: 'none', textAlign: o.center ? 'center' : 'left', letterSpacing: o.spaced ? '0.2em' : 'normal', textTransform: o.upper ? 'uppercase' : 'none' });
+    if (!document.getElementById('hotf-input-style')) { const st = document.createElement('style'); st.id = 'hotf-input-style'; st.textContent = 'input::placeholder{color:rgba(230,220,200,0.3)} input:focus{border-color:rgba(192,87,77,0.9)!important}'; document.head.appendChild(st); }
     document.body.appendChild(el); domInputs[key] = el; if (o.focus) setTimeout(() => el.focus(), 30);
   }
   const b = canvas.getBoundingClientRect(), k = b.width / W;
@@ -318,39 +333,53 @@ function onlineAct(action) {
   NET.err = ''; netConnect(action);
 }
 function drawOnlineScreen() {
-  const t = state.t;
-  if (!tableCanvas) buildTable(); ctx.drawImage(tableCanvas, 0, 0);
+  const t = state.t, X = 110, w = 440, sc = NET.screen;
   ui.buttons = []; ui.cards = [];
-  ctx.fillStyle = 'rgba(8,4,2,0.55)'; ctx.fillRect(0, 0, W, H);
-  drawSummoningCircle(W / 2, 330, 300, t, 0.5); drawMotes(t, 40); vignette(0.75);
-  goldText('Chơi trực tuyến', W / 2, 92, 58); flourish(W / 2, 136, 220);
-  const px = W / 2 - 300, pw = 600;
-  ctx.fillStyle = 'rgba(24,13,8,0.92)'; rrect(px, 170, pw, 400, 14); ctx.fill(); ctx.strokeStyle = '#c9a24a'; ctx.lineWidth = 2; rrect(px, 170, pw, 400, 14); ctx.stroke();
-  const sc = NET.screen;
+  drawMenuBackdrop(t, 905, 352, 255);
+  if (sc === 'menu' || sc === 'error') drawShowcard(t, 905, 340, 210);
+  else { // a ring of chalk turning while we wait
+    ctx.save(); ctx.translate(905, 352); ctx.strokeStyle = 'rgba(230,220,200,0.55)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) { const r = 70 + i * 26, a0 = t * (1.4 - i * 0.35) * (i % 2 ? -1 : 1); ctx.globalAlpha = 0.8 - i * 0.2; ctx.beginPath(); ctx.arc(0, 0, r, a0, a0 + Math.PI * (1.1 - i * 0.2)); ctx.stroke(); }
+    ctx.globalAlpha = 0.75 + 0.2 * Math.sin(t * 2); ctx.lineWidth = 1.5; ctx.strokeStyle = BONE; ctx.beginPath(); ctx.arc(0, 0, 40, 0, Math.PI * 2); ctx.stroke();
+    ctx.rotate(-t * 0.3); for (const o of [-Math.PI / 2, Math.PI / 2]) { ctx.beginPath(); for (let i = 0; i < 4; i++) { const a = o + i * 2 * Math.PI / 3; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 34, Math.sin(a) * 34); } ctx.stroke(); }
+    ctx.restore();
+  }
+  spaced('TRỰC TUYẾN  ·  1 ĐẤU 1', X, 128, 15, '#e0766a', 0.35);
   if (sc === 'menu') {
-    text('Tên của bạn', px + 40, 214, 18, '#e6c98a', 'left', 'bold');
-    domInput('name', px + 40, 230, pw - 80, 46, { placeholder: 'Người gọi', value: NET.name, max: 20, focus: !NET.name });
-    plaque('quick', 'Tìm trận nhanh', px + 40, 300, pw - 80, 58, () => onlineAct('quick'), { size: 22, active: true });
-    plaque('create', 'Tạo phòng mời bạn', px + 40, 372, pw - 80, 50, () => onlineAct('create'), { size: 19 });
-    text('Mã phòng', px + 40, 452, 16, '#e6c98a', 'left', 'bold');
-    domInput('code', px + 140, 434, 200, 40, { placeholder: 'ABC123', value: NET.joinCode, max: 6, center: true, spaced: true, upper: true });
-    plaque('join', 'Vào phòng', px + 360, 432, pw - 400, 44, () => onlineAct('join'), { size: 18 });
-    if (NET.err) text(NET.err, W / 2, 506, 16, '#ff9a7a', 'center', 'italic');
-    plaque('back', 'Quay lại (Esc)', W / 2 - 110, 516, 220, 42, () => { scene = 'title'; }, { size: 17 });
+    text('Chơi trực tuyến', X - 3, 186, 56, BONE, 'left');
+    ctx.fillStyle = BLOOD; ctx.fillRect(X, 228, 56, 2);
+    spaced('TÊN CỦA BẠN', X, 262, 14, BONE_DIM, 0.3);
+    domInput('name', X, 276, w, 44, { placeholder: 'Người gọi', value: NET.name, max: 20, focus: !NET.name });
+    quietBtn('quick', 'Tìm trận nhanh', X, 340, w, 52, () => onlineAct('quick'), { primary: true, size: 21 });
+    quietBtn('create', 'Tạo phòng mời bạn', X, 404, w, 46, () => onlineAct('create'), { size: 19 });
+    spaced('CÓ MÃ PHÒNG?', X, 486, 14, BONE_DIM, 0.3);
+    domInput('code', X, 500, 230, 44, { placeholder: 'ABC123', value: NET.joinCode, max: 6, center: true, spaced: true, upper: true });
+    quietBtn('join', 'Vào phòng', X + 242, 500, w - 242, 44, () => onlineAct('join'), { size: 18 });
+    if (NET.err) text(NET.err, X, 566, 16, '#e0897e', 'left', 'italic');
+    quietBtn('back', '‹  Quay lại (Esc)', X, 600, 180, 38, () => { scene = 'title'; }, { size: 16 });
+    quietBtn('learn', 'Chưa biết chơi? Học chơi', X + 192, 600, 248, 38, () => { startTutorial(); scene = 'play'; }, { size: 16 });
   } else {
-    const msg = { connecting: ['Đang kết nối máy chủ…', 'Máy chủ miễn phí ngủ khi vắng người; lần đầu có thể mất khoảng 1 phút để thức dậy.'],
+    const msg = { connecting: ['Đang kết nối…', 'Máy chủ miễn phí ngủ khi vắng người; lần đầu có thể mất khoảng 1 phút để thức dậy.'],
       queue: ['Đang tìm đối thủ…', 'Khi có người cũng bấm Tìm trận nhanh, trận đấu sẽ bắt đầu.'],
       wait: ['Đang vào phòng…', ''], room: ['Phòng đã mở', 'Gửi mã hoặc link cho bạn. Trận bắt đầu khi bạn ấy vào.'],
-      error: ['Không vào được', NET.err] }[sc] || ['', ''];
-    text(msg[0], W / 2, 230, 30, sc === 'error' ? '#ff9a7a' : '#f0d9a8', 'center', 'bold');
-    wrapText(msg[1], W / 2, 270, pw - 80, 17, '#c9a87a', 24, 'center', 'italic');
+      error: [NET.errTitle || 'Không vào được', NET.err] }[sc] || ['', ''];
+    text(msg[0], X - 3, 186, 50, sc === 'error' ? '#e0897e' : BONE, 'left');
+    ctx.fillStyle = BLOOD; ctx.fillRect(X, 228, 56, 2);
+    wrapText(msg[1], X, 266, w, 20, BONE_DIM, 28, 'left', 'italic');
+    let by = 380;
     if (sc === 'room') {
-      goldText(NET.code, W / 2, 360, 64, { blur: 16 });
+      spaced('MÃ PHÒNG', X, 340, 14, BONE_DIM, 0.3);
+      spaced(NET.code, X - 2, 392, 64, BONE, 0.22, 'left', 'bold');
       const link = `${serverBase()}/?room=${NET.code}`;
-      text(link, W / 2, 412, 15, '#bfa880', 'center');
-      plaque('copy', NET.copied ? 'Đã sao chép link' : 'Sao chép link mời', W / 2 - 150, 436, 300, 46, () => { try { navigator.clipboard.writeText(link); NET.copied = true; } catch (e) {} }, { size: 18 });
-    } else if (sc !== 'error') { ctx.save(); ctx.translate(W / 2, 380); ctx.rotate(t * 1.5); drawSolomonSeal(0, 0, 46, 'armed', t); ctx.restore(); }
-    plaque('cancel', sc === 'error' ? 'Quay lại' : 'Hủy (Esc)', W / 2 - 110, 506, 220, 44, () => { netSend({ t: 'cancel' }); NET.screen = 'menu'; NET.copied = false; }, { size: 17 });
+      font(15); let shown = link; while (ctx.measureText(shown).width > w && shown.length > 12) shown = '…' + shown.slice(2);
+      text(shown, X, 444, 16, 'rgba(236,227,210,0.7)', 'left');
+      quietBtn('copy', NET.copied ? 'Đã sao chép link ✓' : 'Sao chép link mời', X, 474, w, 50, () => { try { navigator.clipboard.writeText(link); NET.copied = true; } catch (e) {} }, { primary: !NET.copied, size: 19 });
+      by = 540;
+    } else if (sc !== 'error') {
+      if (!NET.waitT0 || NET.waitScreen !== sc) { NET.waitT0 = t; NET.waitScreen = sc; }
+      const e = Math.floor(t - NET.waitT0); spaced(`${Math.floor(e / 60)}:${String(e % 60).padStart(2, '0')}`, X, 350, 30, BONE_DIM, 0.12);
+    }
+    quietBtn('cancel', sc === 'error' ? '‹  Quay lại' : 'Hủy (Esc)', X, by, 180, 42, () => { netSend({ t: 'cancel' }); NET.screen = 'menu'; NET.copied = false; NET.errTitle = ''; }, { size: 17 });
   }
   drawSpeaker(1252, 28, muted);
 }
@@ -402,7 +431,7 @@ const music = {
     return this.tracks[name];
   },
   pick() {
-    if (scene === 'title') return 'title';
+    if (scene === 'title' || scene === 'grimoire' || scene === 'online') return 'title';
     if (scene !== 'play' || !state) return null;
     const G = state.G, h = Math.round(G.phase === 'reveal' || G.phase === 'summary' ? (state.hourPlayed ?? G.hour) : G.hour) % 24;
     const low = Math.min(G.p[0].hp, G.p[1].hp) <= tune.musicLowHp;
@@ -414,7 +443,7 @@ const music = {
     if (!audio) return; // nothing plays before the first key or click
     const want = this.pick();
     for (const name of ['title', 'reveal', 'day', 'night', 'kings']) {
-      const a = this.get(name); if (!a) continue;
+      const a = name === want && !muted ? this.get(name) : this.tracks[name]; if (!a) continue; // a track is fetched only when it is first wanted
       const target = want === name && !muted ? tune.musicVolume : 0;
       a.volume = Math.max(0, Math.min(1, a.volume + Math.sign(target - a.volume) * Math.min(Math.abs(target - a.volume), STEP / 2)));
       if (target > 0 && a.paused) a.play().catch(() => {});
@@ -439,7 +468,7 @@ function noise(dur, type, freq, vol, delay = 0, toFreq, q = 1) {
 // Loaded once audio starts. Over http they are decoded into the Web Audio graph (so the
 // "Hiệu ứng" slider and mute apply); opened from a file, the browser blocks that, so they play as
 // <audio> clones at the same volume. A missing file simply falls back to the synthesised sound.
-const SAMPLE_NAMES = ['place', 'draw', 'shuffle', 'reveal', 'hit', 'backlash', 'shield', 'heal', 'curse', 'spirit', 'bell', 'win', 'lose', 'glass', 'kingbell', 'toll'];
+const SAMPLE_NAMES = ['place', 'draw', 'shuffle', 'reveal', 'hit', 'backlash', 'shield', 'heal', 'curse', 'spirit', 'bell', 'win', 'lose', 'glass', 'kingbell', 'toll', 'firework', 'voice_bael', 'voice_paimon', 'voice_beleth', 'voice_purson', 'voice_asmoday', 'voice_vine', 'voice_balam', 'voice_zagan', 'voice_belial'];
 const samples = {}; // name -> { buf } | { el } | null (missing)
 let samplesAsked = false;
 function loadSamples() {
@@ -460,6 +489,17 @@ function loadSamples() {
 }
 // Plays a recorded effect; returns false when it is not (yet) available so the caller can synthesise.
 // len (optional): let the sound ring only that long, then fade it out, so a fast peal stays clear.
+function sampleStoppable(name, vol = 1, delay = 0) { // returns a function that silences it, or null
+  const s = samples[name]; if (!s || !audio || muted) return null;
+  if (s.buf) {
+    const ac = audio.ac, src = ac.createBufferSource(), g = ac.createGain();
+    src.buffer = s.buf; g.gain.value = vol; src.connect(g).connect(audio.out); src.start(ac.currentTime + delay);
+    return () => { try { g.gain.setTargetAtTime(0, ac.currentTime, 0.05); src.stop(ac.currentTime + 0.3); } catch (e) {} };
+  }
+  const el = s.el.cloneNode(); el.volume = Math.max(0, Math.min(1, tune.volume * vol));
+  const tm = setTimeout(() => el.play().catch(() => {}), delay * 1000);
+  return () => { clearTimeout(tm); el.pause(); };
+}
 function sample(name, vol = 1, delay = 0, rate = 1, len = 0) {
   const s = samples[name];
   if (!s || !audio) return false;
@@ -496,8 +536,11 @@ const SFX = {
   flip(d = 0) { noise(0.12, 'bandpass', 1400, 0.28, d, 3600, 0.8); },
   glass() { if (sample('glass', 0.85)) return; for (let i = 0; i < 9; i++) { tone(2400 + hashR(i) * 3000, 0.25, 'sine', 0.05, i * 0.03); } noise(0.3, 'highpass', 3000, 0.3); },
   // a King arrives: the cathedral bells, and his own voice under them
-  king(id) {
-    if (samples.toll) KNELL.forEach(([at, rate, vol, len]) => sample('toll', vol, at, rate, len));
+  king(id, voiced) {
+    // voiced: the first time this King comes in the match he speaks (in English), and the last two tolls fall back under his voice
+    const S = state;
+    if (voiced && S) { if (S.voiceStop) S.voiceStop(); S.voiceStop = sampleStoppable('voice_' + id, 1, 0.8); }
+    if (samples.toll) KNELL.forEach(([at, rate, vol, len], i) => sample('toll', voiced && i ? vol * 0.45 : vol, at, rate, len));
     else if (!sample('kingbell', 1)) [1, 1.5, 2, 2.67].forEach((k, j) => tone(110 * k, 2.4, 'sine', 0.14, j * 0.18));
     sample('curse', 0.3, 0.1, 0.5); // a low murmur under the bells
     const v = { asmoday: ['hit', 0.9, 0.05, 0.55], vine: ['backlash', 0.75, 0.25, 0.7], beleth: ['reveal', 0.8, 0, 0.75], purson: ['shuffle', 0.6, 0.1, 1.5], belial: ['spirit', 0.75, 0.15, 0.8], zagan: ['curse', 0.7, 0, 0.7], bael: ['curse', 0.8, 0, 0.55], balam: ['hit', 0.7, 0.3, 0.65] }[id];
@@ -701,9 +744,15 @@ function onlyTimeFails(G, s, id, ally) {
 // ---- Game state (plain data, so the AI can clone it) --------------------------------------
 let uidN = 1;
 function mkCard(id) { return { uid: uidN++, id, kind: D[id] ? 'demon' : 'item' }; }
-function mkPlayer(R) {
-  const deck = DEMON_IDS.map(mkCard).concat(DECK_ITEMS.map(mkCard));
+// One deck for both sides: each of the 72 demons once, and the items tune.itemCopies times over.
+// Both players' deck fields point at this same array, so drawing, swapping and returning cards all share it.
+function mkSharedDeck(R) {
+  const deck = DEMON_IDS.map(mkCard);
+  for (let k = 0; k < tune.itemCopies; k++) deck.push(...DECK_ITEMS.map(mkCard));
   for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  return deck;
+}
+function mkPlayer(R, deck) {
   return { hp: tune.startHp, maxHp: tune.startHp, deck, hand: [], items: [], spirit: null, spiritOffer: null,
     st: { wound: null, sick: null, courage: null, fear: null }, summoned: 0, dukes: 0, dealtLast: false,
     handStart: 0, stolenFrom: [], peekAll: false, peekN: 0, tookLast: false, placedLast: false, blinded: 0, barren: 0, sealCd: 0, sealId: null, sealAny: false };
@@ -732,7 +781,8 @@ const spiritValue = id => ({ fire: 3, water: 2, earth: 3, wind: 1, thunder: 5, l
 
 function newGame(diff) {
   uidN = 1;
-  const G = { turn: 1, hour: tune.startHour, diff, p: [mkPlayer(rng), mkPlayer(rng)], phase: 'plan', log: [] };
+  const deck = mkSharedDeck(rng);
+  const G = { turn: 1, hour: tune.startHour, diff, p: [mkPlayer(rng, deck), mkPlayer(rng, deck)], phase: 'plan', log: [] };
   for (const P of G.p) drawCards(P, tune.handSize);
   return G;
 }
@@ -1289,6 +1339,9 @@ function drawCheck(x, y, ok) {
   ctx.restore();
 }
 
+// Paintings for the cards that have one (assets/art/<id>.jpg, 420×504). Drawn only once loaded.
+const ART_IDS = ['bael', 'paimon', 'beleth', 'purson', 'asmoday', 'vine', 'balam', 'zagan', 'belial'], ART = {};
+if (typeof Image !== 'undefined') for (const id of ART_IDS) { const im = new Image(); im.onload = () => { ART[id] = im; }; im.src = `assets/art/${id}.jpg`; }
 // A card at base size 120×168, scaled to w. The face shows only the name, the seal and the tier.
 function drawCard(card, x, y, w, o = {}) {
   const k = w / 120; ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
@@ -1326,7 +1379,14 @@ function drawCard(card, x, y, w, o = {}) {
     if (named) text(def.name, 67, 23, def.name.length > 10 ? 15 : def.name.length > 8 ? 17 : 19, '#2b1a0e', 'center', 'bold');
     ctx.fillStyle = TIER_COLOR[tier]; ctx.strokeStyle = '#3a2410'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(16, 16, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     text(ROMAN[tier], 16, 16.5, tier === 3 ? 11 : 12, '#2b1a0e', 'center', 'bold');
-    drawSigil(card.id, 60, o.ability !== undefined ? 80 : 92, o.ability !== undefined ? 36 : 40);
+    const art = ART[card.id];
+    if (art) {
+      ctx.save(); rrect(8, 34, 104, 126, 4); ctx.clip(); ctx.drawImage(art, 8, 34, 104, 126);
+      const sh = ctx.createLinearGradient(0, 34, 0, 160); sh.addColorStop(0, 'rgba(60,35,15,0.25)'); sh.addColorStop(0.15, 'rgba(60,35,15,0)'); ctx.fillStyle = sh; ctx.fillRect(8, 34, 104, 126); ctx.restore();
+      ctx.strokeStyle = 'rgba(60,35,15,0.6)'; ctx.lineWidth = 1; rrect(8, 34, 104, 126, 4); ctx.stroke();
+      ctx.fillStyle = '#ead9b6'; ctx.strokeStyle = TIER_COLOR[tier]; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(98, 50, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      drawSigil(card.id, 98, 50, 11);
+    } else drawSigil(card.id, 60, o.ability !== undefined ? 80 : 92, o.ability !== undefined ? 36 : 40);
     if (o.ability !== undefined) {
       ctx.fillStyle = '#6e1a14'; rrect(6, 134, 108, 28, 5); ctx.fill();
       const nm = def.abil[o.ability].n;
@@ -1746,7 +1806,7 @@ function drawStatusAura(s, x, y, w, h) {
 
 // ==== Card motion: a card drawn by its uid glides from where it was last seen to where it is now ====
 // Visual only. New cards start at a deck pile (or wherever the caller says) and come in one by one.
-const DECK_POS = s => (s ? { x: 150, y: 128 } : { x: 150, y: 548 });
+const DECK_POS = s => ({ x: 150, y: 548 }); // the one shared deck: both sides draw from it and return to it
 function glide(uid, tx, ty, from) {
   const S = state; if (!S.pos) S.pos = new Map();
   let q = S.pos.get(uid);
@@ -1781,6 +1841,7 @@ function drawDeckPile(s) {
   const P = state.G.p[s], d = DECK_POS(s), w = s ? 50 : 62, h = w * 1.4, n = Math.min(5, Math.ceil(P.deck.length / 12));
   for (let i = n - 1; i >= 0; i--) drawCard({ uid: 0, id: 'seal' }, d.x - w / 2 + i * 2, d.y - h / 2 - i * 2, w, { faceDown: true });
   text(String(P.deck.length), d.x + w / 2 + 14, d.y, 14, '#c9a87a', 'center', 'bold');
+  text('Bộ chung', d.x, d.y + h / 2 + 12, 12, 'rgba(201,168,122,0.8)', 'center', 'italic');
 }
 
 // ==== Big, loud effects: words and numbers that slam onto the table, flashes, shock rings =====
@@ -2024,10 +2085,44 @@ const KING_EPITHET = {
   belial: 'Hai thiên thần trên cỗ xe lửa',
 };
 const KING_DUR = 4.0;
+// What each King says the first time he comes in a match (the recording is assets/sfx/voice_<id>.mp3).
+const KING_LINES = {
+  bael: ['I am Bael… first king of the East. You will never see me coming.', 'Ta là Bael… vua đầu tiên của phương Đông. Ngươi sẽ chẳng bao giờ thấy ta đến.'],
+  paimon: ['Bow before Paimon! Every secret of the world is mine.', 'Cúi đầu trước Paimon! Mọi bí mật của thế gian đều thuộc về ta.'],
+  beleth: ['Who dares summon Beleth? Kneel, mortal… and tremble.', 'Kẻ nào dám gọi Beleth? Quỳ xuống, kẻ phàm trần… và run rẩy đi.'],
+  purson: ['Purson sees all that is hidden… your treasure, and your fear.', 'Purson thấy mọi điều bị giấu kín… kho báu của ngươi, và nỗi sợ của ngươi.'],
+  asmoday: ['Stand, and bare your head before Asmoday!', 'Đứng thẳng lên, và bỏ mũ trước Asmoday!'],
+  vine: ['Vine rides with the storm! Your walls will fall!', 'Vine cưỡi trên bão tố! Tường thành của ngươi sẽ sụp đổ!'],
+  balam: ['Balam knows what was… what is… and what will be.', 'Balam biết điều đã qua… điều đang có… và điều sẽ đến.'],
+  zagan: ['Zagan turns blood into wine… drink, mortal.', 'Zagan biến máu thành rượu… uống đi, kẻ phàm trần.'],
+  belial: ['Belial gives nothing for free. Where is my offering?', 'Belial không ban gì miễn phí. Lễ vật của ta đâu?'],
+};
+function voiceDur(name) { const v = samples[name]; if (!v) return 0; if (v.buf) return v.buf.duration; return v.el && isFinite(v.el.duration) ? v.el.duration : 0; }
+// Entrances never overlap: each waits for the one before it, and a King who speaks keeps the stage
+// (his words shown as a subtitle) until he has finished, so two voices are never heard at once.
 function kingFx(card, p, s, x) {
-  const S = state, n = (S.fx.filter(f => f.k === 'king').length);
-  S.fx.push({ k: 'king', id: card.id, card, ab: x ? x.ab : undefined, p, s, t: -n * KING_DUR, dur: KING_DUR });
-  S.hold = (S.hold || 0) + KING_DUR;
+  const S = state, vd = voiceDur('voice_' + card.id);
+  S.voicePlanned = S.voicePlanned || new Set();
+  const voiced = vd > 0 && !S.voicePlanned.has(card.id); if (voiced) S.voicePlanned.add(card.id);
+  let off = 0; for (const f of S.fx) if (f.k === 'king' || f.k === 'kline') off = Math.max(off, (f.slot ?? f.dur) - f.t);
+  const slot = voiced ? Math.max(KING_DUR, 0.8 + vd + 0.4) : KING_DUR;
+  S.fx.push({ k: 'king', id: card.id, card, ab: x ? x.ab : undefined, p, s, t: -off, dur: KING_DUR, slot, voice: voiced });
+  if (voiced) S.fx.push({ k: 'kline', id: card.id, s, t: -(off + 0.8), dur: vd + 0.4, slot: vd + 0.4 });
+  S.hold = (S.hold || 0) + slot;
+}
+// The King's words at the foot of the screen while he speaks: English, and the Vietnamese under it.
+function drawKingLines() {
+  for (const f of state.fx) {
+    if (f.k !== 'kline' || f.t < 0 || !KING_LINES[f.id]) continue;
+    const a = Math.min(1, f.t / 0.3, (f.dur - f.t) / 0.4), [en, vi] = KING_LINES[f.id];
+    ctx.save(); ctx.globalAlpha = Math.max(0, a);
+    const g = ctx.createLinearGradient(0, H - 170, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.4, 'rgba(0,0,0,0.75)'); g.addColorStop(1, 'rgba(0,0,0,0.85)');
+    ctx.fillStyle = g; ctx.fillRect(0, H - 170, W, 170);
+    spaced(D[f.id].name.toUpperCase(), W / 2, H - 112, 14, '#e0766a', 0.4, 'center');
+    text('“' + en + '”', W / 2, H - 78, fitSize('“' + en + '”', W - 160, 30, 'italic'), '#f2eadb', 'center', 'italic');
+    text(vi, W / 2, H - 42, 18, 'rgba(236,227,210,0.7)', 'center', 'italic');
+    ctx.restore();
+  }
 }
 // The pale horse of Beleth, drawn facing right around (0,0); one unit is the length of its body.
 // ph: the gallop's phase; rear: 0..1 how far it rises on its hind legs; rider: draw the crowned King.
@@ -2106,7 +2201,7 @@ function drawFireTriangle(cx, cy, r, k, t) {
 // The moment an entrance begins: its sound and the particles it throws.
 function kingStart(f) {
   const S = state, p = f.p;
-  SFX.king(f.id); punch(0.05); S.shake = Math.max(S.shake, 10);
+  SFX.king(f.id, f.voice); punch(0.05); S.shake = Math.max(S.shake, 10);
   for (const [at] of KNELL) S.fx.push({ k: 'wait', t: -at, dur: 0.01, then: () => { // the table shudders with every toll
     shock(p, '#a01818', 380, 0, 1.0); shock(p, '#c9a24a', 240, 0.08, 0.8); punch(0.05); state.shake = Math.max(state.shake, 12); screenFlash('#5a0000', 0.28);
   } });
@@ -2234,6 +2329,83 @@ function drawKingIntros() {
   }
 }
 
+// A short tale for each of the 72 spirits: how it appears, what it gives the one who calls it, and the price.
+// Drawn from the Ars Goetia (Lesser Key of Solomon, 17th c.), retold in Vietnamese.
+const TALES = {
+  bael: 'Vua thứ nhất, cai quản phương Đông với 66 quân đoàn. Hắn hiện ra như một con mèo, một con cóc hay một người đàn ông, có khi cả ba cùng lúc, giọng khàn đặc. Bael dạy chủ nhân cách trở nên vô hình và ban sự khôn ngoan, nhưng kẻ gọi hắn phải đeo ấn của hắn trước ngực, nếu không sẽ không được hắn nghe lời.',
+  paimon: 'Vua tuân phục Lucifer, cai quản phương Tây. Hắn cưỡi lạc đà, đầu đội vương miện, đi trước là đoàn quân thổi kèn và gõ chũm chọe; tiếng hắn gầm vang cho đến khi bị buộc phải nói rõ. Paimon dạy mọi môn khoa học và bí mật của đất trời, ban chức tước và trói người khác vào ý chủ nhân. Gọi riêng hắn thì phải dâng lễ.',
+  valefor: 'Công tước mang hình sư tử đầu lừa, gầm rống khi hiện ra. Valefor là linh hầu tận tụy và rất được việc, nhưng hắn luôn xúi chủ nhân đi trộm cắp, cho đến khi kẻ ấy bị bắt và treo cổ.',
+  dantalion: 'Công tước mang vô số khuôn mặt đàn ông lẫn đàn bà, tay phải cầm một cuốn sách. Hắn biết mọi suy nghĩ trong lòng người và thay đổi chúng theo ý mình, gieo tình yêu nơi không có, và cho chủ nhân thấy hình bóng của bất kỳ ai, dù ở tận đâu.',
+  vassago: 'Hoàng tử có bản tính tốt, cai quản 26 quân đoàn. Vassago kể cho chủ nhân nghe những chuyện đã qua và sắp đến, tìm lại đồ thất lạc và chỉ ra những gì bị giấu kín. Trong 72 quỷ, hắn là kẻ hiền nhất và dễ gọi nhất.',
+  ipos: 'Bá tước kiêm Hoàng tử, mang hình thiên thần đầu sư tử, chân ngỗng, đuôi thỏ rừng. Ipos biết quá khứ và tương lai, và làm cho chủ nhân trở nên lanh trí, dạn dĩ, không biết sợ trước bất kỳ ai.',
+  marbas: 'Chủ tịch hiện ra như một con sư tử lớn rồi hóa người. Marbas trả lời thật lòng về mọi điều bí mật, gieo bệnh và chữa bệnh, dạy nghề máy móc, và có thể biến người thành hình dạng khác.',
+  amon: 'Hầu tước hùng mạnh nhất, hiện ra như sói có đuôi rắn, miệng phun lửa; khi hóa người thì mang đầu quạ và nanh chó. Amon đọc được quá khứ lẫn tương lai, gieo tình yêu và hàn gắn kẻ thù thành bạn.',
+  leraje: 'Hầu tước mang hình cung thủ áo xanh, đeo cung và ống tên. Leraje gây nên những trận chiến lớn, và mọi vết thương do mũi tên của hắn gây ra đều mưng mủ, không bao giờ lành.',
+  andras: 'Hầu tước mang thân thiên thần, đầu quạ, cưỡi sói đen và cầm thanh kiếm sáng loáng. Andras gieo bất hòa khắp nơi và giết người không gớm tay. Kẻ gọi hắn mà sơ ý thì chính mình và gia nhân sẽ chết dưới lưỡi kiếm ấy.',
+  halphas: 'Bá tước mang hình chim bồ câu rừng, giọng khàn. Halphas xây tháp, chất đầy vũ khí đạn dược, và đưa binh lính đến bất cứ nơi nào chủ nhân chỉ định.',
+  andromalius: 'Bá tước tay cầm một con rắn lớn. Andromalius bắt kẻ trộm trả lại đồ, vạch trần mọi mưu gian và giao dịch mờ ám, trừng phạt kẻ gian và tìm ra kho báu bị chôn giấu.',
+  agares: 'Công tước dưới quyền phương Đông, mang hình ông lão hiền hòa cưỡi cá sấu, tay cầm chim ưng. Agares bắt kẻ đang chạy phải đứng lại, đưa người bỏ trốn quay về, dạy mọi ngôn ngữ, gây động đất và tước đoạt chức tước của kẻ thù chủ nhân.',
+  samigina: 'Hầu tước hiện ra như con ngựa nhỏ hoặc con lừa, rồi hóa người, giọng khàn. Samigina dạy các môn khoa học, và kể cho chủ nhân nghe về linh hồn những kẻ đã chết trong tội lỗi, như những người chết đuối ngoài biển.',
+  barbatos: 'Công tước xuất hiện khi Mặt Trời ở cung Nhân Mã, cùng bốn vị vua và đoàn quân lớn. Barbatos hiểu tiếng chim hót và tiếng chó sủa, phá bùa canh giữ kho báu, biết quá khứ, tương lai, và hòa giải chủ nhân với kẻ quyền thế.',
+  buer: 'Chủ tịch hiện ra khi Mặt Trời ở cung Nhân Mã, mang hình đầu sư tử với năm chân dê xếp quanh như bánh xe. Buer dạy triết học, logic và dược tính của cỏ cây, chữa mọi bệnh tật của con người và ban linh hầu tốt.',
+  gusion: 'Công tước mang hình người đầu chó. Gusion trả lời mọi câu hỏi về quá khứ, hiện tại và tương lai, hàn gắn tình bạn, ban danh dự và địa vị cho chủ nhân.',
+  sitri: 'Hoàng tử mang đầu báo, cánh chim ưng sư tử, rồi hóa thành người rất đẹp. Sitri thắp lửa tình yêu giữa đàn ông và đàn bà, và khiến người ta tự phơi bày mọi điều thầm kín.',
+  beleth: 'Vua đáng sợ cưỡi con ngựa nhợt nhạt, đi trước là tiếng kèn và mọi loại nhạc khí. Khi mới hiện ra hắn giận dữ tột cùng; kẻ gọi phải cầm gậy phỉ hướng về phía đông nam, vẽ tam giác ngoài vòng tròn và đeo nhẫn bạc ở ngón giữa tay trái. Thuần phục được Beleth thì hắn ban tình yêu của bất kỳ ai.',
+  eligos: 'Công tước mang hình hiệp sĩ cầm giáo, cờ và một con rắn. Eligos tìm ra những gì bị giấu kín, biết trước các cuộc chiến sắp nổ ra, và khiến bậc vương hầu đem lòng yêu quý chủ nhân.',
+  zepar: 'Công tước mang hình chiến binh mặc giáp đỏ. Zepar khiến đàn bà đem lòng yêu đàn ông và đưa họ đến với nhau, nhưng cũng có thể làm họ hiếm muộn.',
+  botis: 'Chủ tịch kiêm Bá tước, hiện ra như một con rắn lục xấu xí, rồi hóa người răng to, hai sừng, tay cầm kiếm. Botis biết quá khứ, tương lai, và hòa giải bạn với thù.',
+  bathin: 'Công tước lực lưỡng có đuôi rắn, cưỡi ngựa nhợt. Bathin biết dược tính của cỏ cây và đá quý, và chỉ trong chớp mắt đưa chủ nhân từ xứ này sang xứ khác.',
+  sallos: 'Công tước mang hình chiến binh đội mũ công tước, cưỡi cá sấu. Sallos có tính ôn hòa, hiếm khi gây hại, và gieo tình yêu giữa đàn ông với đàn bà.',
+  purson: 'Vua mang mặt sư tử, tay cầm rắn lục, cưỡi gấu, đi trước là tiếng kèn. Purson biết mọi điều bị giấu kín, tìm ra kho báu, kể về sự sáng tạo thế giới, và ban những linh hầu tốt. Hắn có thể mang thân xác người hoặc thân bằng khí.',
+  marax: 'Bá tước kiêm Chủ tịch mang hình bò mộng mặt người. Marax dạy thiên văn và các môn khoa học, chỉ dược tính của cỏ cây và đá quý, và ban linh hầu thông thái.',
+  aim: 'Công tước mang ba đầu: đầu rắn, đầu người có hai ngôi sao trên trán, và đầu bê. Hắn cưỡi rắn lục, tay cầm đuốc, đốt cháy thành trì và lâu đài, làm chủ nhân lanh trí và trả lời thật về mọi chuyện riêng tư.',
+  naberius: 'Hầu tước hiện ra như con hạc đen vỗ cánh quanh vòng tròn, giọng khàn. Naberius làm chủ nhân giỏi mọi nghệ thuật, nhất là tài ăn nói, và trả lại danh dự cùng chức tước đã mất.',
+  glasyalabolas: 'Chủ tịch kiêm Bá tước mang hình chó có cánh chim ưng sư tử. Hắn dạy mọi môn nghệ thuật chỉ trong chốc lát và làm chủ nhân vô hình, nhưng hắn cũng là kẻ đứng sau mọi cuộc đổ máu và giết chóc.',
+  bune: 'Công tước mang hình rồng ba đầu: đầu chó, đầu chim ưng sư tử và đầu người, giọng cao và êm. Bune dời chỗ của người chết, khiến quỷ dưới quyền tụ về các ngôi mộ, ban của cải, làm chủ nhân khôn ngoan và hùng biện.',
+  ronove: 'Hầu tước kiêm Bá tước mang hình quái thú. Ronove dạy tài hùng biện và ngôn ngữ, ban gia nhân trung thành, và mang lại thiện cảm của cả bạn lẫn thù.',
+  berith: 'Công tước mặc đồ đỏ, cưỡi ngựa đỏ, đội vương miện vàng. Berith biết quá khứ, hiện tại, tương lai, biến mọi kim loại thành vàng và ban chức tước. Nhưng hắn là kẻ dối trá bậc nhất, lời hắn không đáng tin.',
+  astaroth: 'Công tước mang hình thiên thần tàn ác, cưỡi quái thú như rồng, tay phải cầm rắn lục. Hơi thở hắn hôi thối đến mức kẻ gọi phải giữ nhẫn phép sát mặt. Astaroth kể mọi bí mật, cả chuyện các thiên thần đã sa ngã thế nào.',
+  forneus: 'Hầu tước mang hình quái vật biển khổng lồ. Forneus dạy tài hùng biện và ngôn ngữ, ban danh tiếng tốt, và khiến kẻ thù cũng yêu quý chủ nhân như bạn bè.',
+  foras: 'Chủ tịch mang hình người đàn ông lực lưỡng. Foras biết dược tính của cỏ cây và đá quý, dạy logic và đạo đức, làm chủ nhân vô hình, sống lâu, ăn nói lưu loát, và tìm lại kho báu cùng đồ thất lạc.',
+  asmoday: 'Vua mang ba đầu: bò, người và cừu đực, đuôi rắn, chân ngỗng, cưỡi rồng địa ngục, miệng phun lửa. Kẻ gọi phải đứng thẳng và bỏ mũ trước hắn. Asmoday trao Nhẫn Đức Hạnh, dạy toán học, thiên văn, hình học, làm chủ nhân vô hình và chỉ chỗ kho báu.',
+  gaap: 'Chủ tịch kiêm Hoàng tử, hiện ra trong hình người, đi trước bốn vị vua lớn. Gaap gieo tình yêu hoặc thù hận, làm kẻ khác mê muội, dạy triết học, và đưa người từ vương quốc này sang vương quốc khác trong chớp mắt.',
+  furfur: 'Bá tước mang hình hươu đuôi lửa. Hắn không bao giờ nói thật trừ khi bị nhốt trong tam giác. Furfur gieo tình yêu giữa vợ chồng, gọi sấm sét và bão tố theo lệnh chủ nhân.',
+  marchosias: 'Hầu tước mang hình sói có cánh chim ưng sư tử và đuôi rắn, miệng phun lửa. Marchosias là chiến binh dũng mãnh và trung thành tuyệt đối với chủ nhân. Hắn vẫn mong sau 1.200 năm sẽ được trở về Ngai thứ Bảy.',
+  stolas: 'Hoàng tử mang hình con quạ lớn, có sách chép là cú đêm đội vương miện. Stolas dạy thiên văn và dược tính của cỏ cây, đá quý cho chủ nhân.',
+  phenex: 'Hầu tước mang hình chim phượng hoàng, cất giọng trẻ thơ ngọt ngào. Phenex là thi sĩ, dạy mọi môn khoa học. Hắn mong sau 1.200 năm sẽ được trở về Ngai thứ Bảy.',
+  malphas: 'Chủ tịch hiện ra như con quạ rồi hóa người, giọng khàn. Malphas xây nhà, dựng tháp, phá công trình của kẻ thù và cho chủ nhân biết ý định của chúng. Hắn vui lòng nhận lễ vật, nhưng sẽ lừa chính kẻ dâng lễ.',
+  raum: 'Bá tước hiện ra như con quạ rồi hóa người. Raum trộm của báu trong cung vua mang về cho chủ nhân, phá hủy thành trì và danh vọng, biết mọi chuyện quá khứ, tương lai.',
+  focalor: 'Công tước mang hình người có cánh chim ưng sư tử, nắm quyền trên gió và biển. Focalor dìm chết người và lật úp chiến thuyền, nhưng sẽ không hại ai nếu chủ nhân ra lệnh. Hắn mong sau 1.000 năm được trở về Ngai thứ Bảy.',
+  vepar: 'Công tước mang hình nàng tiên cá, cai quản sông nước. Vepar dẫn đường cho tàu chở vũ khí, làm biển nổi sóng dữ, và khiến kẻ thù chết sau ba ngày vì vết thương thối rữa.',
+  sabnock: 'Hầu tước mang hình chiến binh đầu sư tử, cưỡi ngựa nhợt. Sabnock xây tháp và thành trì, trang bị vũ khí, và giáng lên kẻ thù những vết thương lở loét nhiều ngày không lành.',
+  shax: 'Hầu tước mang hình chim bồ câu rừng, giọng khàn mà xảo trá. Shax lấy đi thị giác, thính giác và trí khôn của bất kỳ ai, trộm tiền trong cung vua. Nếu không bị nhốt trong tam giác, hắn sẽ lừa dối mọi điều.',
+  vine: 'Vua kiêm Bá tước mang hình sư tử cưỡi ngựa đen, tay cầm rắn lục. Vine chỉ ra phù thủy và những gì bị giấu kín, xây tháp, đánh sập tường thành bằng đá, và khuấy nước thành bão.',
+  bifrons: 'Bá tước hiện ra như quái vật rồi hóa người. Bifrons dạy chiêm tinh và hình học, biết dược tính của cỏ, đá và gỗ. Hắn dời xác chết từ mộ này sang mộ khác và thắp nến ma trên các nấm mồ.',
+  vual: 'Công tước hiện ra như con lạc đà khổng lồ rồi hóa người, nói tiếng Ai Cập bằng giọng trầm. Vual mang lại tình yêu của đàn bà và tình bạn giữa bạn với thù. Hắn từng thuộc phẩm Quyền Năng trên thiên giới.',
+  haagenti: 'Chủ tịch mang hình bò mộng có cánh chim ưng sư tử. Haagenti làm chủ nhân thông thái, biến mọi kim loại thành vàng, biến rượu thành nước và nước thành rượu.',
+  crocell: 'Công tước mang hình thiên thần, từng thuộc phẩm Quyền Năng. Crocell nói những lời huyền bí về điều bí ẩn, dạy hình học, tạo tiếng ầm ầm như thác đổ, và làm ấm nước, chỉ ra suối nóng.',
+  furcas: 'Hiệp sĩ duy nhất trong 72 quỷ, mang hình ông lão tàn bạo râu dài tóc bạc, cưỡi ngựa nhợt, tay cầm vũ khí sắc. Furcas dạy triết học, thiên văn, hùng biện, logic, xem chỉ tay và bói lửa.',
+  balam: 'Vua mang ba đầu: bò, người và cừu đực, đuôi rắn, mắt rực lửa, cưỡi gấu dữ, tay cầm chim ưng. Balam nói giọng khàn, biết quá khứ, hiện tại, tương lai, làm chủ nhân vô hình và lanh trí.',
+  alloces: 'Công tước mang hình chiến binh mặt sư tử đỏ rực, mắt lửa, cưỡi ngựa lớn, giọng khàn và to. Alloces dạy thiên văn và các môn khoa học, mang lại linh hầu tốt.',
+  camio: 'Chủ tịch hiện ra như chim hét, rồi hóa người cầm kiếm sắc, trả lời bằng tro than cháy đỏ. Camio cho chủ nhân hiểu tiếng chim, tiếng bò rống, tiếng chó sủa và tiếng nước chảy. Hắn từng thuộc phẩm Thiên Thần.',
+  murmur: 'Công tước kiêm Bá tước mang hình chiến binh cưỡi chim ưng sư tử, đội mũ công tước, đi trước là hai kẻ thổi kèn. Murmur dạy triết học và buộc linh hồn người chết hiện về trả lời câu hỏi của chủ nhân.',
+  orobas: 'Hoàng tử hiện ra như con ngựa rồi hóa người. Orobas trả lời thật về thần học và sự sáng tạo thế giới, ban chức tước, và trung thành đến mức không để bất kỳ linh hồn nào cám dỗ chủ nhân.',
+  gremory: 'Công tước mang hình người đàn bà đẹp, vương miện công tước thắt ở eo, cưỡi lạc đà. Gremory biết quá khứ, tương lai, chỉ chỗ kho báu, và mang lại tình yêu của phụ nữ cả già lẫn trẻ.',
+  ose: 'Chủ tịch hiện ra như con báo rồi hóa người. Ose dạy các môn khoa học, trả lời thật về điều thần bí, và có thể biến một người thành bất kỳ hình dạng nào, khiến kẻ ấy tin chắc mình chính là thứ đó.',
+  amy: 'Chủ tịch hiện ra như ngọn lửa rực cháy rồi hóa người. Amy dạy chiêm tinh và các môn khoa học, ban linh hầu tốt, và tiết lộ kho báu do các linh hồn khác canh giữ.',
+  orias: 'Hầu tước mang hình sư tử đuôi rắn, cưỡi ngựa mạnh, tay phải cầm hai con rắn rít. Orias dạy về các vì sao và hành tinh, biến đổi hình dạng con người, ban chức tước và thiện cảm của cả bạn lẫn thù.',
+  vapula: 'Công tước mang hình sư tử có cánh chim ưng sư tử. Vapula làm chủ nhân giỏi mọi nghề thủ công, triết học và khoa học.',
+  zagan: 'Vua kiêm Chủ tịch mang hình bò mộng có cánh chim ưng sư tử. Zagan làm kẻ ngu hóa khôn, biến rượu thành nước, máu thành rượu, nước thành rượu, và biến mọi kim loại thành tiền đúc.',
+  volac: 'Chủ tịch mang hình đứa trẻ có cánh thiên thần, cưỡi rồng hai đầu. Volac trả lời thật về kho báu bị giấu, chỉ nơi có rắn và mang chúng đến cho chủ nhân mà không cần dùng sức.',
+  haures: 'Công tước hiện ra như con báo dữ rồi hóa người mắt lửa. Haures nói về sự sáng tạo thế giới và sự sa ngã của các thiên thần, thiêu rụi kẻ thù của chủ nhân. Nếu không bị nhốt trong tam giác, hắn sẽ nói dối.',
+  andrealphus: 'Hầu tước hiện ra như con công kêu ầm ĩ rồi hóa người. Andrealphus dạy hình học và thiên văn đến mức hoàn hảo, làm chủ nhân tinh tường, và có thể biến người thành chim.',
+  cimejes: 'Hầu tước mang hình chiến binh dũng mãnh cưỡi ngựa đen, cai quản các linh hồn ở châu Phi. Cimejes dạy ngữ pháp, logic, hùng biện, và tìm lại đồ thất lạc cùng kho báu.',
+  amdusias: 'Công tước mang hình kỳ lân. Amdusias làm vang lên tiếng kèn và mọi loại nhạc mà không thấy người chơi, khiến cây cối nghiêng mình theo ý chủ nhân, và ban linh hầu xuất sắc.',
+  belial: 'Vua được tạo ra ngay sau Lucifer, hiện ra như hai thiên thần đẹp ngồi trên cỗ xe lửa, giọng êm ái. Hắn tự xưng là kẻ sa ngã đầu tiên trong hàng thiên thần cao quý. Belial ban địa vị và thiện cảm của bạn lẫn thù, nhưng không có lễ vật thì hắn không nói thật.',
+  decarabia: 'Hầu tước hiện ra như một ngôi sao trong ngũ giác, rồi hóa người. Decarabia biết dược tính của chim chóc và đá quý, và làm cho đủ loài chim bay đến hót, uống nước trước mặt chủ nhân như chim thật.',
+  seere: 'Hoàng tử mang hình người đẹp cưỡi ngựa có cánh, tính tình thờ ơ, không tốt cũng không xấu. Seere đến và đi trong nháy mắt, mang bất cứ thứ gì đến bất cứ đâu, và nói thật về kẻ trộm cùng kho báu bị giấu.',
+};
+
 // ==== The title and the end of a match: the grimoire's own pages ===============================
 // A plaque of dark leather in a gold frame, corners pinned with small diamonds.
 function plaque(id, label, x, y, w, h, fn, o = {}) {
@@ -2271,19 +2443,22 @@ function flourish(x, y, w, col = '#c9a24a') { // a thin gold line with a diamond
   ctx.restore();
 }
 // The great circle behind the title: the 72 seals on its rim, the hours inside, a star at the heart.
-function drawSummoningCircle(cx, cy, r, t, a = 1) {
+function drawSummoningCircle(cx, cy, r, t, a = 1, chalk = '') { // chalk: an 'r,g,b' to draw it in faint lines with no glow
   ctx.save(); ctx.globalAlpha = a; ctx.translate(cx, cy);
-  const glow = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.25); glow.addColorStop(0, `rgba(255,170,60,${0.16 + 0.05 * Math.sin(t * 1.5)})`); glow.addColorStop(1, 'rgba(255,120,30,0)');
-  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, r * 1.25, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(214,170,80,0.55)'; ctx.lineWidth = 2;
+  const ln = chalk ? `rgba(${chalk},0.5)` : 'rgba(214,170,80,0.55)', mk = chalk ? `rgba(${chalk},0.6)` : 'rgba(230,190,100,0.65)';
+  if (!chalk) {
+    const glow = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.25); glow.addColorStop(0, `rgba(255,170,60,${0.16 + 0.05 * Math.sin(t * 1.5)})`); glow.addColorStop(1, 'rgba(255,120,30,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, r * 1.25, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = ln; ctx.lineWidth = chalk ? 1 : 2;
   for (const k of [1, 0.9, 0.62, 0.56]) { ctx.beginPath(); ctx.arc(0, 0, r * k, 0, Math.PI * 2); ctx.stroke(); }
   ctx.save(); ctx.rotate(t * 0.05);
-  DEMON_IDS.forEach((id, i) => { const ang = i / 72 * Math.PI * 2; drawSigil(id, Math.cos(ang) * r * 0.95, Math.sin(ang) * r * 0.95, r * 0.035, 'rgba(230,190,100,0.65)'); });
+  DEMON_IDS.forEach((id, i) => { const ang = i / 72 * Math.PI * 2; drawSigil(id, Math.cos(ang) * r * 0.95, Math.sin(ang) * r * 0.95, r * 0.035, mk); });
   ctx.restore();
   ctx.save(); ctx.rotate(-t * 0.08);
-  for (let h = 0; h < 24; h++) { const ang = h / 24 * Math.PI * 2 - Math.PI / 2; ctx.save(); ctx.translate(Math.cos(ang) * r * 0.76, Math.sin(ang) * r * 0.76); ctx.rotate(ang + Math.PI / 2); text(String(h), 0, 0, r * 0.07, 'rgba(230,190,100,0.6)', 'center', 'bold'); ctx.restore(); }
+  for (let h = 0; h < 24; h++) { const ang = h / 24 * Math.PI * 2 - Math.PI / 2; ctx.save(); ctx.translate(Math.cos(ang) * r * 0.76, Math.sin(ang) * r * 0.76); ctx.rotate(ang + Math.PI / 2); text(String(h), 0, 0, r * 0.07, mk, 'center', chalk ? '' : 'bold'); ctx.restore(); }
   ctx.restore();
-  ctx.save(); ctx.rotate(t * 0.03); ctx.strokeStyle = 'rgba(214,170,80,0.5)'; ctx.lineWidth = 1.6;
+  ctx.save(); ctx.rotate(t * 0.03); ctx.strokeStyle = ln; ctx.lineWidth = chalk ? 1 : 1.6;
   for (const o of [-Math.PI / 2, Math.PI / 2]) { ctx.beginPath(); for (let i = 0; i < 4; i++) { const ang = o + i * 2 * Math.PI / 3; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(ang) * r * 0.56, Math.sin(ang) * r * 0.56); } ctx.stroke(); }
   ctx.restore();
   ctx.restore();
@@ -2301,49 +2476,232 @@ function vignette(a = 0.7, col = '0,0,0') {
   const g = ctx.createRadialGradient(W / 2, H / 2, 220, W / 2, H / 2, 780); g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(1, `rgba(${col},${a})`);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 }
-const TITLE_KINGS = [['bael', -0.22, 120, 470], ['paimon', -0.08, 205, 440], ['belial', 0.08, 1075, 440], ['asmoday', 0.22, 1160, 470]];
+// ---- The opening page: quiet ink and bone, a menu down the left, one King's card on the right ----
+const INK = '#0c0b0e', BONE = '#f2eadb', BONE_DIM = 'rgba(236,227,210,0.82)', BONE_FAINT = 'rgba(236,227,210,0.5)', BLOOD = '#a8322a', BLOOD_DEEP = '#5c1814';
+const TITLE_KINGS = Object.keys(D).filter(id => D[id].tier === 3);
 const DIFF_ROMAN = ['I', 'II', 'III', 'IV'];
-function drawTitleScreen() {
-  const t = state.t, fadeIn = Math.min(1, t / 1.2);
-  if (!tableCanvas) buildTable(); ctx.drawImage(tableCanvas, 0, 0);
-  ui.buttons = []; ui.cards = [];
-  ctx.fillStyle = 'rgba(8,4,2,0.45)'; ctx.fillRect(0, 0, W, H);
-  drawSummoningCircle(W / 2, 235, 215, t, fadeIn);
-  drawMotes(t, 50);
-  // four Kings' cards, two on each side, breathing
-  for (const [id, rot, x, y] of TITLE_KINGS) {
-    const bob = Math.sin(t * 1.1 + x) * 6;
-    ctx.save(); ctx.globalAlpha = fadeIn * 0.95; ctx.translate(x, y + bob); ctx.rotate(rot + Math.sin(t * 0.6 + x) * 0.02);
-    drawCard({ uid: 900 + x, id }, -66, -92, 132, { glow: 'rgba(255,190,90,0.55)' }); ctx.restore();
+let titleSel = 0, menuMouse = { x: -1, y: -1 };
+let grainCanvas = null;
+function buildGrain() { // fine specks of dust on the page, drawn once
+  grainCanvas = document.createElement('canvas'); grainCanvas.width = W; grainCanvas.height = H;
+  const g = grainCanvas.getContext('2d'); g.fillStyle = INK; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 9000; i++) { const v = hashR(i * 5 + 1); g.fillStyle = v > 0.5 ? `rgba(230,220,200,${0.012 + 0.02 * hashR(i)})` : `rgba(0,0,0,${0.15 * hashR(i * 3)})`; g.fillRect(hashR(i * 7 + 2) * W, hashR(i * 11 + 3) * H, 1 + (v > 0.97 ? 1 : 0), 1); }
+}
+// Letters set apart one by one (canvas letter-spacing is not in every browser).
+function spaced(s, x, y, size, col, gap = 0.28, align = 'left', style = '') {
+  font(size, style); const ws = [...s].map(ch => ctx.measureText(ch).width), tot = ws.reduce((a, b) => a + b, 0) + gap * size * (ws.length - 1);
+  let cx = align === 'center' ? x - tot / 2 : align === 'right' ? x - tot : x;
+  ctx.fillStyle = col; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  [...s].forEach((ch, i) => { ctx.fillText(ch, cx, y); cx += ws[i] + gap * size; });
+  return tot;
+}
+// The dark page behind the opening and the online room: grain, a faint chalk circle, dust.
+function drawMenuBackdrop(t, cx, cy, r, ca = 0.5) {
+  if (!grainCanvas) buildGrain(); ctx.drawImage(grainCanvas, 0, 0);
+  const ember = ctx.createRadialGradient(cx, cy, 20, cx, cy, r * 1.4); ember.addColorStop(0, `rgba(120,30,24,${0.22 + 0.04 * Math.sin(t * 0.8)})`); ember.addColorStop(1, 'rgba(120,30,24,0)');
+  ctx.fillStyle = ember; ctx.fillRect(0, 0, W, H);
+  drawSummoningCircle(cx, cy, r, t, Math.min(1, t / 1.5) * ca, '230,220,200');
+  drawMotes(t, 14, '210,200,185', 0.35);
+  const side = ctx.createLinearGradient(0, 0, 780, 0); side.addColorStop(0, 'rgba(0,0,0,0.72)'); side.addColorStop(0.7, 'rgba(0,0,0,0.5)'); side.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = side; ctx.fillRect(0, 0, W, H);
+  vignette(0.85);
+}
+// A King's card standing in the circle; every few seconds another King takes its place.
+function drawShowcard(t, cx, cy, w) {
+  const per = 5, i = Math.floor(t / per), k = (t % per) / per, id = TITLE_KINGS[i % TITLE_KINGS.length], h = w * 1.4;
+  const a = Math.min(1, t / 1.2) * Math.min(1, k * 6, (1 - k) * 6), bob = Math.sin(t * 0.9) * 5;
+  ctx.save(); ctx.globalAlpha = a * 0.5; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(cx, cy + h / 2 + 30, w * 0.42, 10, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  ctx.save(); ctx.globalAlpha = a; ctx.translate(cx, cy + bob); ctx.rotate(Math.sin(t * 0.5) * 0.015);
+  drawCard({ uid: 990, id }, -w / 2, -h / 2, w, { glow: 'rgba(168,50,42,0.45)' }); ctx.restore();
+  ctx.save(); ctx.globalAlpha = a; spaced(`${D[id].rank} · ${D[id].name}`.toUpperCase(), cx, 640, 13, BONE_DIM, 0.4, 'center'); ctx.restore();
+}
+// A plain button: a thin bone frame, or deep red when it is the main way forward.
+function quietBtn(id, label, x, y, w, h, fn, o = {}) {
+  const hov = mouse.x >= x && mouse.x <= x + w && mouse.y >= y && mouse.y <= y + h;
+  ctx.save();
+  if (o.primary) { ctx.fillStyle = hov ? '#7a201a' : BLOOD_DEEP; ctx.fillRect(x, y, w, h); ctx.strokeStyle = hov ? '#d0574d' : BLOOD; }
+  else { ctx.fillStyle = hov ? 'rgba(230,220,200,0.08)' : 'rgba(0,0,0,0.25)'; ctx.fillRect(x, y, w, h); ctx.strokeStyle = hov ? BONE : BONE_FAINT; }
+  ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); ctx.restore();
+  text(label, x + w / 2, y + h / 2 + 1, o.size || 19, hov || o.primary ? BONE : 'rgba(236,227,210,0.92)', 'center', o.primary ? 'bold' : '');
+  ui.buttons.push({ id, x, y, w, h, fn });
+}
+// One line of the menu: a numeral, a name, the key that does the same.
+function menuRow(i, num, label, key, fn, x, y, w) {
+  const h = 48, top = y - h / 2, hov = mouse.x >= x - 24 && mouse.x <= x + w && mouse.y >= top && mouse.y <= top + h;
+  if (hov && (mouse.x !== menuMouse.x || mouse.y !== menuMouse.y)) titleSel = i;
+  const on = titleSel === i;
+  if (on) {
+    const g = ctx.createLinearGradient(x - 24, 0, x + w, 0); g.addColorStop(0, 'rgba(168,50,42,0.32)'); g.addColorStop(1, 'rgba(168,50,42,0)');
+    ctx.fillStyle = g; ctx.fillRect(x - 24, top, w + 24, h); ctx.fillStyle = BLOOD; ctx.fillRect(x - 24, top, 3, h);
   }
-  drawCandle(330, 690, t, 0); drawCandle(950, 690, t, 1);
-  vignette(0.75);
-  // the name
-  ctx.save(); ctx.globalAlpha = fadeIn;
-  const ty = 248 + (1 - fadeIn) * 20;
-  { const g = ctx.createRadialGradient(W / 2, ty + 40, 40, W / 2, ty + 40, 420); g.addColorStop(0, 'rgba(10,5,2,0.82)'); g.addColorStop(1, 'rgba(10,5,2,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(W / 2, ty + 40, 460, 150, 0, 0, Math.PI * 2); ctx.fill(); }
-  goldText(TITLE, W / 2, ty, 80);
-  flourish(W / 2, ty + 54, 250);
-  text('GIỜ CỦA KẺ SA NGÃ', W / 2, ty + 86, 22, '#e6c98a', 'center', 'bold');
-  text('Đấu bài với 72 quỷ của vua Solomon', W / 2, ty + 114, 18, '#bfa880', 'center', 'italic');
-  ctx.restore();
-  // how hard: four seals
-  const dy = 410;
-  text('Độ khó', W / 2, dy, 16, '#c9a87a', 'center', 'italic');
-  DIFF.forEach((d, i) => {
-    const x = W / 2 - 2 * 150 + i * 150 + 5, on = titleDiff === i;
-    plaque('d' + i, d, x, dy + 16, 140, 50, () => { titleDiff = i; }, { active: on, size: 19 });
-    text(DIFF_ROMAN[i], x + 18, dy + 41, 13, on ? '#ffd37a' : 'rgba(201,162,74,0.7)', 'center', 'bold');
+  spaced(num, x, y + 1, 16, on ? '#d0574d' : BONE_FAINT, 0.15);
+  text(label, x + 48, y, 30, on ? BONE : 'rgba(236,227,210,0.86)', 'left', on ? 'bold' : '');
+  if (key) text(key, x + w - 8, y + 1, 16, on ? BONE_DIM : 'rgba(236,227,210,0.45)', 'right', 'italic');
+  ui.buttons.push({ id: 'm' + i, x: x - 24, y: top, w: w + 24, h, fn });
+}
+const TITLE_MENU = [
+  ['I', 'Đấu với máy', 'Enter', () => { reset(titleDiff); scene = 'play'; }],
+  ['II', 'Học chơi', 'H', () => { startTutorial(); scene = 'play'; }],
+  ['III', 'Chơi trực tuyến', 'O', () => enterOnline()],
+  ['IV', 'Luật chơi', 'L', () => { rules.open = true; rules.page = 0; }],
+  ['V', 'Sách Grimoire', 'G', () => openGrimoire()],
+  ['VI', 'Cài đặt', 'C', () => { settings.open = true; }],
+];
+
+// ---- The Grimoire: all 72 in the order of the Ars Goetia, each with its card, abilities and tale.
+// Nothing about the player is kept: every page is open from the start.
+const GOETIA_ORDER = ['bael', 'agares', 'vassago', 'samigina', 'marbas', 'valefor', 'amon', 'barbatos', 'paimon', 'buer', 'gusion', 'sitri',
+  'beleth', 'leraje', 'eligos', 'zepar', 'botis', 'bathin', 'sallos', 'purson', 'marax', 'ipos', 'aim', 'naberius', 'glasyalabolas', 'bune',
+  'ronove', 'berith', 'astaroth', 'forneus', 'foras', 'asmoday', 'gaap', 'furfur', 'marchosias', 'stolas', 'phenex', 'halphas', 'malphas',
+  'raum', 'focalor', 'vepar', 'sabnock', 'shax', 'vine', 'bifrons', 'vual', 'haagenti', 'crocell', 'furcas', 'balam', 'alloces', 'camio',
+  'murmur', 'orobas', 'gremory', 'ose', 'amy', 'orias', 'vapula', 'zagan', 'volac', 'andras', 'haures', 'andrealphus', 'cimejes', 'amdusias',
+  'belial', 'decarabia', 'seere', 'dantalion', 'andromalius'];
+const grim = { sel: 0 };
+function openGrimoire() { scene = 'grimoire'; SFX.view(); }
+function drawGrimoire() {
+  const t = state.t, X = 70;
+  ui.buttons = []; ui.cards = [];
+  drawMenuBackdrop(t, 960, 380, 300, 0.22);
+  spaced('SÁCH GRIMOIRE  ·  ARS GOETIA', X, 58, 15, '#e0766a', 0.35);
+  text('72 linh hồn của Solomon', X - 2, 102, 42, BONE, 'left');
+  ctx.fillStyle = BLOOD; ctx.fillRect(X, 128, 56, 2);
+  // the 72 seals, nine to a row, Kings in gold. The page stays on the seal last clicked (hovering only lights a seal up).
+  const tw = 59, th = 61, gy = 146;
+  GOETIA_ORDER.forEach((id, i) => {
+    const x = X + (i % 9) * tw, y = gy + Math.floor(i / 9) * th, on = grim.sel === i, def = D[id];
+    const hov = mouse.x >= x && mouse.x < x + tw && mouse.y >= y && mouse.y < y + th;
+    if (on || hov) { ctx.fillStyle = on ? 'rgba(168,50,42,0.3)' : 'rgba(230,220,200,0.06)'; ctx.fillRect(x + 2, y + 2, tw - 4, th - 4); }
+    if (on) { ctx.strokeStyle = '#d0574d'; ctx.lineWidth = 1; ctx.strokeRect(x + 2.5, y + 2.5, tw - 5, th - 5); }
+    drawSigil(id, x + tw / 2, y + th / 2 - 5, 19, def.tier === 3 ? '#e8c37a' : on || hov ? BONE : 'rgba(236,227,210,0.7)');
+    text(String(i + 1), x + tw / 2, y + th - 9, 11, BONE_DIM, 'center');
+    ui.buttons.push({ id: 'g' + i, x, y, w: tw, h: th, fn: () => { grim.sel = i; SFX.tick(); }, quiet: true });
   });
-  text(DIFF_NOTE[titleDiff], W / 2, dy + 88, 16, '#d9c08a', 'center', 'italic');
-  // the way in
-  plaque('start', 'Đấu với máy (Enter)', W / 2 - 150, 524, 300, 58, () => { reset(titleDiff); scene = 'play'; }, { size: 23, active: true });
-  plaque('online', 'Chơi trực tuyến (O)', W / 2 - 150, 592, 300, 50, enterOnline, { size: 20 });
-  plaque('rules', 'Luật chơi (L)', W / 2 - 360, 530, 190, 48, () => { rules.open = true; rules.page = 0; }, { size: 18 });
-  plaque('settings', 'Cài đặt (C)', W / 2 + 170, 530, 190, 48, () => { settings.open = true; }, { size: 18 });
-  text(CONTROLS[2], W / 2, 666, 13, 'rgba(191,168,128,0.8)', 'center');
-  text(CONTROLS[0] + ' · ' + 'chuột phải hoặc giữ lâu để xem lá', W / 2, 686, 13, 'rgba(191,168,128,0.8)', 'center');
-  plaque('full', document.fullscreenElement ? 'Thu nhỏ (F)' : 'Toàn màn hình (F)', 1010, 10, 210, 38, goFullscreen, { size: 15 });
+  text('Bấm một ấn để mở trang của nó. Ấn vàng là các vị Vua.', X, 650, 15, 'rgba(236,227,210,0.55)', 'left', 'italic');
+  // the open page: the card, who it is, and its tale
+  const id = GOETIA_ORDER[grim.sel], def = D[id], px = 650, cw = 200;
+  ctx.save(); ctx.globalAlpha = 0.5; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(px + cw / 2, 438, 80, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  const rx = px + cw + 34, rw = 1220 - rx;
+  drawCard({ uid: 980, id }, px, 140, cw, { glow: 'rgba(168,50,42,0.4)' });
+  spaced(`SỐ ${grim.sel + 1}  ·  ${def.rank.toUpperCase()}`, rx, 158, 13, '#e0766a', 0.3);
+  text(def.name, rx - 2, 200, 46, BONE, 'left', 'bold');
+  text(`Cấp ${ROMAN[def.tier]} · gọi được ${WINDOWS[def.win].t}`, rx, 240, 17, BONE_DIM, 'left', 'italic');
+  let ay = 282;
+  for (const a of def.abil) { if (ay > 420) break; text(a.n, rx, ay, 18, '#e8c37a', 'left', 'bold'); ay += 22; ay += wrapText(a.d, rx + 12, ay, rw - 12, 16, BONE_DIM, 20) + 8; }
+  if (TALES[id]) wrapText(TALES[id], px, 476, 1220 - px, 18, 'rgba(236,227,210,0.88)', 27, 'left', 'italic');
+  quietBtn('back', '‹  Quay lại (Esc)', 1036, 12, 180, 34, () => { scene = 'title'; }, { size: 15 });
+  drawSpeaker(1252, 28, muted);
+}
+
+// ---- The first lesson: a match against the easy machine, with a guide for the first two turns ----
+// Each step says one thing and points at it. A step either waits for "Tiếp" or for the player to do
+// what it asks. The hand is nudged so the thing being taught can be done (a card in its hour on turn 1,
+// a card out of its hour for the Seal on turn 2).
+const TUT = [
+  { say: 'Chào mừng đến buổi học đầu tiên. Trong hai lượt đầu, bảng này sẽ chỉ bạn từng bước. Sau đó bạn tự chơi tiếp với máy ở mức Dễ.', at: null },
+  { say: 'Đây là Đồng hồ giờ. Mỗi quỷ chỉ chịu đến trong khung giờ của nó. Mỗi lượt, giờ trôi thêm vài tiếng; ngày và đêm thay nhau.', at: [14, 176, 250, 250] },
+  { say: 'Mỗi bên có 30 máu: của bạn ở dưới, của đối thủ ở trên. Ai hết máu trước thì thua.', at: [10, 10, 254, 68], at2: [10, 642, 254, 68] },
+  { say: 'Hai bên rút chung bộ bài này. Mỗi con quỷ chỉ có một lá: Vua nào đã về tay đối thủ thì bạn không gọi được nữa.', at: [100, 478, 110, 150] },
+  { say: 'Đây là bài trên tay. Lá sáng viền là quỷ gọi được ngay lúc này. Bấm một lá sáng để đặt nó lên bàn.', at: [296, 504, 638, 190], wait: S => S.slots.some(Boolean) || !!S.pick, hint: 'Bấm một lá sáng trên tay' },
+  { say: 'Mỗi quỷ có vài chiêu: đánh, chặn đòn, hồi máu, gây hiệu ứng. Chọn một chiêu cho nó.', at: null, side: true, wait: S => !S.pick && S.slots.some(Boolean), hint: 'Chọn một chiêu trong bảng' },
+  { say: 'Mỗi lượt được đặt 2 quỷ. Đối thủ xếp bài cùng lúc với bạn, rồi hai bên cùng lật. Bấm Lật bài (Enter) khi xong.', at: [976, 592, 280, 68], wait: S => S.G.phase !== 'plan', hint: 'Bấm Lật bài' },
+  { say: 'Hai bên lật bài, các quỷ ra đòn lần lượt. Bấm vào màn hình để xem nhanh hơn.', at: null, low: true, wait: S => S.G.turn >= 2 && S.G.phase === 'plan' },
+  { say: 'Lá mờ là quỷ đang ngoài giờ. Ấn Solomon cho gọi một quỷ ngoài giờ như đúng giờ; các điều kiện khác vẫn phải đủ. Đặt lá mờ lên bàn, rồi bấm Ấn (phím A).', at: [298, 432, 68, 68], at2: [296, 504, 638, 190], pos: [790, 292], wait: S => S.sealK >= 0, hint: 'Đặt lá "gọi bằng Ấn", rồi bấm Ấn', give: 'seal' },
+  { say: 'Giữ lâu hoặc chuột phải vào một lá để xem kỹ: truyện về con quỷ, các chiêu, và điều kiện triệu hồi. Thiếu điều kiện mà vẫn gọi thì quỷ phản chủ, đánh vào chính bạn.', at: [470, 290, 300, 180] },
+  { say: 'Ô này dành cho vật phẩm: Ấn đeo ngực, Lễ vật, Tam giác, Nhẫn phép. Nhiều quỷ lớn và các Vua đòi có vật phẩm trên bàn mới chịu đến.', at: [294, 119, 78, 102], at2: [294, 327, 78, 104] },
+  { say: 'Có quỷ mang chiêu Gọi tinh linh: lá tinh linh vào tay bạn. Đặt nó vào ô này, nó ở lại 3 lượt và mỗi lượt giúp bạn một chiêu.', at: [1040, 290, 154, 208] },
+  { say: 'Không có lá nào dùng được? Bấm Đổi lá (phím S) rồi chọn lá muốn đổi. Mỗi lượt đổi được 2 lá.', at: [976, 536, 280, 52] },
+  { say: 'Bạn đã nắm đủ để bắt đầu. Lật bài và tự chơi tiếp đến hết trận. Luật đầy đủ và Sách Grimoire luôn ở màn hình chính.', at: null, last: true },
+];
+function startTutorial() {
+  reset(0); state.tut = { i: 0, t: 0 }; tutGive('now');
+}
+// Make sure the hand holds a card the step needs, trading one for it from the deck if not.
+function tutGive(kind) {
+  const G = state.G, P = G.p[0];
+  const ok = c => {
+    if (!D[c.id]) return false;
+    const cl = condList(G, 0, c.id);
+    if (kind === 'now') return D[c.id].tier === 1 && cl.every(x => x.ok);
+    return D[c.id].tier === 1 && D[c.id].cond[0] === 'hour' && !cl[0].ok && cl.slice(1).every(x => x.ok); // only the hour is missing
+  };
+  if (P.hand.some(ok)) return;
+  const k = P.deck.findIndex(ok); if (k < 0) return;
+  const out = P.hand.findIndex(c => D[c.id] && !ok(c)); if (out < 0) return;
+  const c = P.deck[k]; P.deck[k] = P.hand[out]; P.hand[out] = c;
+}
+function tutEnd() { if (state.tut) state.tut = null; }
+function tutNext() {
+  const T = state.tut; if (!T) return;
+  if (TUT[T.i].last) { tutEnd(true); SFX.ui(); return; }
+  T.i++; T.t = 0; SFX.ui();
+  if (TUT[T.i].give) tutGive(TUT[T.i].give);
+}
+// Called from the play scene before its own input: true when the guide took this key press.
+function tutUpdate(dt) {
+  const T = state.tut; if (!T) return false;
+  T.t += dt; const st = TUT[T.i];
+  if (st.wait) { if (st.wait(state)) tutNext(); return false; }
+  if (state.G.phase === 'plan' && !state.pick && !state.view && pressed('Enter')) { tutNext(); return true; }
+  return false;
+}
+function tutFrame(r, t) {
+  const [x, y, w, h] = r, a = 0.6 + 0.4 * Math.sin(t * 5);
+  ctx.save(); ctx.strokeStyle = `rgba(224,118,106,${a})`; ctx.lineWidth = 3; ctx.shadowColor = '#e0766a'; ctx.shadowBlur = 14; ctx.strokeRect(x, y, w, h); ctx.restore();
+}
+function drawTutorial() {
+  const S = state, T = S.tut; if (!T || S.exitAsk || S.view) return;
+  const st = TUT[T.i], G = S.G;
+  if (st.wait && st.low && G.phase === 'choose') return;
+  if (G.phase === 'summary' && !st.low) return;
+  for (const r of [st.at, st.at2]) if (r) tutFrame(r, S.t);
+  // the panel: beside what it points at, never on top of it
+  const pw = st.side ? 260 : 440, lines = wrapLines(st.say, pw - 40, 18), ph = 64 + lines.length * 25 + (st.wait ? 30 : 48);
+  let px, py;
+  if (st.pos) { [px, py] = st.pos; }
+  else if (st.side) { px = 12; py = 150; }
+  else if (st.low) { px = W / 2 - pw / 2; py = H - ph - 12; }
+  else if (!st.at) { px = W / 2 - pw / 2; py = 250; }
+  else { const [ax, ay, aw, ah] = st.at; px = Math.min(W - pw - 12, Math.max(12, ax + aw / 2 - pw / 2)); py = ay > H / 2 ? ay - ph - 18 : ay + ah + 18; if (st.at2 && st.at2[1] < py + ph && st.at2[1] + st.at2[3] > py) py = Math.max(12, Math.min(st.at[1], st.at2[1]) - ph - 18); }
+  if (st.at && st.at[0] < 30 && !st.side && !st.pos) { px = st.at[0] + st.at[2] + 18; py = Math.max(12, st.at[1]); }
+  py = Math.max(12, Math.min(H - ph - 12, py));
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 24; ctx.fillStyle = 'rgba(14,12,15,0.96)'; ctx.fillRect(px, py, pw, ph); ctx.restore();
+  ctx.strokeStyle = 'rgba(224,118,106,0.85)'; ctx.lineWidth = 1; ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1); ctx.fillStyle = BLOOD; ctx.fillRect(px, py, 3, ph);
+  spaced(`HƯỚNG DẪN  ·  ${T.i + 1} / ${TUT.length}`, px + 20, py + 24, 12, '#e0766a', 0.3);
+  lines.forEach((l, k) => text(l, px + 20, py + 54 + k * 25, 18, BONE, 'left'));
+  const by = py + 54 + lines.length * 25;
+  if (st.wait) { if (st.hint) text('▸ ' + st.hint, px + 20, by + 6, 15, '#e0766a', 'left', 'italic'); }
+  else quietBtn('tutNext', st.last ? 'Bắt đầu (Enter)' : 'Tiếp (Enter)', px + pw - 170, by - 4, 150, 38, tutNext, { primary: true, size: 17 });
+  if (!st.last) { const bx = st.wait ? px + pw - 120 : px + 20; text('Bỏ hướng dẫn', bx + 50, by + (st.wait ? 26 : 15), 14, 'rgba(236,227,210,0.5)', 'center', 'italic'); ui.buttons.push({ id: 'tutSkip', x: bx, y: by + (st.wait ? 14 : 2), w: 100, h: 26, fn: () => tutEnd(false) }); }
+}
+function drawTitleScreen() {
+  const t = state.t, fadeIn = Math.min(1, t / 1.2), X = 110;
+  ui.buttons = []; ui.cards = [];
+  drawMenuBackdrop(t, 905, 352, 255);
+  drawShowcard(t, 905, 340, 210);
+  ctx.save(); ctx.globalAlpha = fadeIn;
+  // the name
+  spaced('ARS GOETIA  ·  72 QUỶ  ·  24 GIỜ', X, 128, 15, '#e0766a', 0.35);
+  text('Hours of the', X - 3, 182, 56, BONE, 'left');
+  text('Fallen', X - 4, 248, 92, BONE, 'left', 'bold');
+  ctx.fillStyle = BLOOD; ctx.fillRect(X, 306, 56, 2);
+  text('Giờ Của Kẻ Sa Ngã', X + 72, 307, 23, BONE_DIM, 'left', 'italic');
+  // the menu, with the choice of opponent under its first line
+  const w = 430;
+  menuRow(0, ...TITLE_MENU[0], X, 368, w);
+  let dx = X + 48;
+  DIFF.forEach((d, i) => {
+    const on = titleDiff === i; font(20, on ? 'bold' : ''); const tw = ctx.measureText(d).width;
+    text(d, dx, 408, 20, on ? BONE : 'rgba(236,227,210,0.72)', 'left', on ? 'bold' : '');
+    if (on) { ctx.fillStyle = BLOOD; ctx.fillRect(dx, 420, tw, 2); }
+    ui.buttons.push({ id: 'd' + i, x: dx - 8, y: 392, w: tw + 16, h: 34, fn: () => { titleDiff = i; titleSel = 0; } });
+    dx += tw + 26;
+  });
+  for (let i = 1; i < TITLE_MENU.length; i++) menuRow(i, ...TITLE_MENU[i], X, 416 + i * 46, w);
+  // how to play, quietly at the foot
+  text(CONTROLS[2], X, 700, 14, 'rgba(236,227,210,0.55)', 'left');
+  ctx.restore();
+  menuMouse = { x: mouse.x, y: mouse.y };
+  quietBtn('full', document.fullscreenElement ? 'Thu nhỏ (F)' : 'Toàn màn hình (F)', 1036, 12, 180, 34, goFullscreen, { size: 15 });
   drawSpeaker(1252, 28, muted);
   if (settings.open) drawSettings();
   if (rules.open) drawRules();
@@ -2353,6 +2711,84 @@ function trackStats(plays, log) { // after each reveal: what each side did
   const st = state.stats;
   for (const x of plays[0]) { if (x.failed) st.backlash++; else { st.summoned++; if (D[x.card.id].tier === 3) st.kings++; } }
   for (const e of log) { if (e.s === 0 && e.fx === 'seal') st.seals++; if (e.s === 0 && e.fx === 'spiritIn') st.spirits++; }
+}
+// ---- The over-the-top show around the end screen: fireworks, confetti, shouting words, lightning ----
+// All drawn from the time since the end alone (no stored particles); kind is 'win', 'lose' or 'draw'.
+const END_SHOW = {
+  win: { gap: 0.3, words: ['QUÁ ĐỈNH!', 'THẦN SẦU!', 'BẤT KHẢ CHIẾN BẠI!', 'VUA CỦA CÁC VUA!', 'SOLOMON TÁI THẾ!', 'HỦY DIỆT!', 'KHÔNG ĐỐI THỦ!', '72 QUỶ QUỲ LẠY!'] },
+  lose: { gap: 0.75, words: ['THẢM HẠI!', 'TOANG RỒI!', 'QUỶ CƯỜI VÀO MẶT!', 'ĐI ĐỜI!', 'ÔI THÔI XONG!', 'BỊ NUỐT CHỬNG!', 'LINH HỒN ĐÃ MẤT!'] },
+  draw: { gap: 0.6, words: ['HÒA!', 'CẢ HAI CÙNG TOANG!', 'KHÔNG AI SỐNG SÓT!', 'HUỀ VỐN!'] },
+};
+function fwColor(kind, j, l = 62) {
+  if (kind === 'lose') return `hsl(${(hashR(j * 19) * 25) | 0},90%,${l - 12}%)`;
+  if (kind === 'draw') return `hsl(220,10%,${l + 8}%)`;
+  return `hsl(${(hashR(j * 19) * 360) | 0},100%,${l}%)`;
+}
+function endFireworks(kind, t) { // returns how hard the newest bursts are still punching (0..1)
+  const C = END_SHOW[kind], rise = 1.0, life = 1.8, S = state; let punch = 0; // rise matches the whistle before the boom in firework.mp3
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let j = Math.max(0, Math.floor((t - rise - life - 0.3) / C.gap)); j <= Math.floor((t - 0.3) / C.gap); j++) {
+    const age = t - 0.3 - j * C.gap; if (age < 0) continue;
+    if (S && (S.fwLaunched ?? -1) < j) { // one recorded firework for every few rockets, so they do not pile up
+      S.fwLaunched = j;
+      if (j % (kind === 'win' ? 6 : 3) === 0) S.fwSampled = sample('firework', kind === 'win' ? 1 : 0.8, 0, (kind === 'lose' ? 0.8 : 0.92) + hashR(j * 29) * 0.12); // a big boom about every 2 s, not a barrage
+    }
+    const x0 = 140 + hashR(j * 13 + 1) * (W - 280), y1 = 80 + hashR(j * 17 + 2) * 240, col = fwColor(kind, j);
+    if (age < rise) { // the rocket climbing with a spark trail
+      const q = 1 - Math.pow(1 - age / rise, 2), y = H + 10 + (y1 - H - 10) * q, x = x0 + Math.sin(age * 9 + j) * 4;
+      ctx.fillStyle = col; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+      for (let k = 1; k < 7; k++) { ctx.globalAlpha = 0.5 - k * 0.07; ctx.beginPath(); ctx.arc(x + Math.sin(k * 3 + j) * 2, y + k * 9, 2, 0, Math.PI * 2); ctx.fill(); }
+      continue;
+    }
+    const b = age - rise; if (b > life) continue;
+    if (S && (S.fwHeard ?? -1) < j) { S.fwHeard = j; if (!S.fwSampled) { noise(0.4, 'lowpass', 1000, 0.3, 0, 90); noise(0.7, 'highpass', 3200, 0.08, 0.12); } } // the synth pop only when the recording is missing
+    punch = Math.max(punch, Math.exp(-b * 7));
+    if (b < 0.18) { ctx.globalAlpha = (0.18 - b) * 4; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x0, y1, 30 + b * 300, 0, Math.PI * 2); ctx.fill(); }
+    const n = kind === 'win' ? 52 : 36, ring = hashR(j * 23) > 0.5, fade = 1 - b / life;
+    for (let i = 0; i < n; i++) {
+      const ang = i / n * Math.PI * 2 + hashR(j * 31 + i) * 0.2, sp = (ring ? 190 : 90 + hashR(j * 41 + i) * 170) * (kind === 'win' ? 1 : 0.8);
+      const d = sp * (1 - Math.exp(-2.4 * b)) / 2.4, x = x0 + Math.cos(ang) * d, y = y1 + Math.sin(ang) * d + 55 * b * b;
+      ctx.globalAlpha = fade * (0.6 + 0.4 * Math.sin(t * 30 + i)); ctx.fillStyle = i % 5 === 0 ? '#fff' : fwColor(kind, j + (i % 3 === 0 ? 7 : 0));
+      ctx.beginPath(); ctx.arc(x, y, 3.4 * fade + 0.8, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+  return punch;
+}
+function endLightning(t) { // a bolt about every 1.4 s; returns the flash left over (0..1)
+  const per = 1.4, j = Math.floor((t - 0.5) / per), b = t - 0.5 - j * per; if (j < 0 || b > 0.45) return 0;
+  const S = state; if (S && (S.boltHeard ?? -1) < j) { S.boltHeard = j; noise(1.4, 'lowpass', 400, 0.6, 0.05, 40); noise(0.25, 'highpass', 2000, 0.2); }
+  const fl = Math.max(0, 1 - b / 0.45);
+  ctx.save(); ctx.globalAlpha = fl * 0.35; ctx.fillStyle = '#d8d0ff'; ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = fl; ctx.strokeStyle = '#f4f0ff'; ctx.shadowColor = '#a090ff'; ctx.shadowBlur = 24; ctx.lineWidth = 4;
+  let x = 120 + hashR(j * 7) * (W - 240), y = -10; ctx.beginPath(); ctx.moveTo(x, y);
+  for (let k = 0; k < 12; k++) { x += (hashR(j * 11 + k) - 0.5) * 90; y += 40 + hashR(j * 3 + k) * 25; ctx.lineTo(x, y); }
+  ctx.stroke(); ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore();
+  return fl;
+}
+function endConfetti(t) {
+  const cols = ['#ff3b3b', '#ffd23b', '#3bff7a', '#3bb8ff', '#c23bff', '#ff8a3b', '#ffffff'];
+  ctx.save();
+  for (let i = 0; i < 140; i++) {
+    const sp = 90 + hashR(i * 3) * 120, q = t * sp - hashR(i * 5) * 500; if (q < 0) continue;
+    const y = (q % (H + 60)) - 30, x = hashR(i * 7) * W + Math.sin(t * (1 + hashR(i)) + i) * 40, r = t * (3 + hashR(i * 9) * 6) + i;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(r); ctx.scale(1, Math.cos(r * 1.7)); ctx.fillStyle = cols[i % cols.length]; ctx.fillRect(-5, -3, 10, 6); ctx.restore();
+  }
+  ctx.restore();
+}
+function endShouts(kind, t) { // big words popping up at the sides, never over the record in the middle
+  const C = END_SHOW[kind], per = 1.05;
+  for (let j = Math.max(0, Math.floor((t - 1.2) / per) - 2); j <= Math.floor((t - 1.2) / per); j++) {
+    const b = t - 1.2 - j * per; if (b < 0 || b > 1.6) continue;
+    const left = j % 2 === 0, x = (left ? 180 : W - 180) + (hashR(j * 5) - 0.5) * 50, y = 150 + hashR(j * 9) * 420;
+    const s = b < 0.18 ? 0.3 + (b / 0.18) * 1.0 : 1.3 - Math.min(0.3, (b - 0.18) * 1.5), a = Math.min(1, (1.6 - b) * 2.5);
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); ctx.rotate((hashR(j * 13) - 0.5) * 0.5); ctx.scale(s, s);
+    const word = C.words[j % C.words.length], size = fitSize(word, 250, 44, 'bold'); // the side lanes are ~330 px wide, and the word swells by 1.3
+    if (kind === 'win') goldText(word, 0, 0, size, { stops: [[0, '#fff'], [0.5, fwColor('win', j, 60)], [1, fwColor('win', j + 3, 45)]], glow: fwColor('win', j), blur: 22 });
+    else if (kind === 'lose') goldText(word, 0, 0, size, { stops: [[0, '#ffb0a0'], [0.5, '#d01010'], [1, '#500000']], glow: '#ff2010', blur: 20 });
+    else goldText(word, 0, 0, size, { stops: [[0, '#fff'], [1, '#9a9aa8']], glow: '#8080a0', blur: 14 });
+    ctx.restore();
+  }
 }
 function drawEndScreen(kind) {
   const S = state, t = S.endT || 0, k = Math.min(1, t / 0.9), e = 1 - Math.pow(1 - k, 3);
@@ -2370,6 +2806,7 @@ function drawEndScreen(kind) {
     ctx.globalAlpha = 1; vignette(0.9, '60,0,0');
   } else vignette(0.8);
   ctx.restore();
+  const punch = endFireworks(kind, t), bolt = kind === 'lose' ? endLightning(t) : 0;
   const cy = 160, lose = !win && !draw, fy = cy + (lose ? 104 : 66);
   // the crown (a win) or a broken seal (a loss) above the word
   ctx.save(); ctx.globalAlpha = k; ctx.translate(W / 2, cy - 92 - (1 - e) * 30);
@@ -2377,7 +2814,9 @@ function drawEndScreen(kind) {
   else { ctx.rotate(Math.sin(t * 0.5) * 0.03); drawSolomonSeal(0, 0, 42, 'rest', t, 0); ctx.strokeStyle = draw ? '#bbbbbb' : '#ff4a3a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-30, -40); ctx.lineTo(-6, -8); ctx.lineTo(-18, 6); ctx.lineTo(12, 44); ctx.stroke(); }
   ctx.restore();
   // the word
-  ctx.save(); const sc = 1.6 - 0.6 * e; ctx.globalAlpha = k; ctx.translate(W / 2, cy); ctx.scale(sc, sc);
+  ctx.save(); const sc = 1.6 - 0.6 * e + punch * 0.1 + (win ? Math.sin(t * 5) * 0.02 : 0); ctx.globalAlpha = k;
+  ctx.translate(W / 2 + (bolt ? (hashR(Math.floor(t * 60)) - 0.5) * 18 * bolt : 0), cy + (bolt ? (hashR(Math.floor(t * 60) + 1) - 0.5) * 12 * bolt : 0)); ctx.scale(sc, sc);
+  if (win) ctx.rotate(Math.sin(t * 3) * 0.02);
   if (win) goldText('CHIẾN THẮNG', 0, 0, 92);
   else if (draw) goldText('CẢ HAI CÙNG GỤC', 0, 0, 72, { stops: [[0, '#f4f4f4'], [0.5, '#a8a8b0'], [1, '#e0e0e8']], glow: '#9090a0' });
   else {
@@ -2403,6 +2842,8 @@ function drawEndScreen(kind) {
   plaque('menu', 'Màn hình chính (Esc)', W / 2 + 20, py + ph + 24, 250, 56, endToTitle, { size: 20 });
   if (NET.on && NET.rematch === 'opwants') text(`${NET.opName} muốn đấu lại!`, W / 2, py + ph + 100, 18, '#9fe08a', 'center', 'bold');
   ctx.restore();
+  if (win) endConfetti(t);
+  endShouts(kind, t);
 }
 
 // ==== Scenes ================================================================================
@@ -2686,7 +3127,7 @@ function drawBoard() {
   // divider
   ctx.strokeStyle = 'rgba(201,162,74,0.45)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(300, 275); ctx.lineTo(930, 275); ctx.stroke();
   for (let i = 0; i < 9; i++) drawSigilMini(330 + i * 68, 275, 5, 'rgba(201,162,74,0.6)');
-  drawDeckPile(1); drawDeckPile(0);
+  drawDeckPile(0);
   drawItemSlot(1, ITEM_X, AI_SLOT_Y + 34);
   drawItemSlot(0, ITEM_X, MY_SLOT_Y + 34);
   drawSealToken(1, ITEM_X + IW / 2, 246, 21);
@@ -2864,7 +3305,8 @@ function drawViewer() {
   const S = state, v = S.view; if (!v) return;
   const c = v.card, G = S.G;
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H);
-  const w = 540, x = (W - w) / 2, y = 10, h = 700;
+  const wide = !c.status && !c.sealTok && !c.spirit && !!D[c.id];
+  const w = wide ? 1040 : 540, x = (W - w) / 2, y = 10, h = 700;
   ctx.fillStyle = 'rgba(22,12,8,0.98)'; rrect(x, y, w, h, 14); ctx.fill();
   ctx.strokeStyle = '#c9a24a'; ctx.lineWidth = 2; rrect(x, y, w, h, 14); ctx.stroke();
   const tx = x + 28, tw = w - 56, cardW = 200, cx = x + (w - cardW) / 2;
@@ -2916,29 +3358,40 @@ function drawViewer() {
   const side = v.info.side === 1 ? 1 : 0;
   const ally = side === 0 && G.phase === 'plan' ? S.slots.filter(x => x && x !== c).map(x => x.id) : undefined;
   const conds = condList(G, side, c.id, ally);
-  // the largest letters that still fit the panel: a smaller card first, then smaller words
-  const SIZES = [[200, 22, 18, 24], [176, 21, 17, 23], [160, 19, 16, 21], [150, 18, 15, 20]];
+  // left page: the card, its name and its tale
+  const lx = x + 30, lw = 380, cw = 220;
+  drawCard(c, lx + (lw - cw) / 2, y + 22, cw);
+  let ly = y + 22 + cw * 1.4 + 34;
+  text(def.name, lx + lw / 2, ly, 32, '#f0d9a8', 'center', 'bold'); ly += 30;
+  ly += wrapText(`${def.rank} · Cấp ${ROMAN[def.tier]} · gọi được ${WINDOWS[def.win].t}`, lx + lw / 2, ly, lw, 16, '#c9a87a', 21, 'center', 'italic') + 10;
+  if (TALES[c.id]) {
+    flourish(lx + lw / 2, ly, 90, 'rgba(201,162,74,0.6)'); ly += 24;
+    const z = [19, 18, 17, 16, 15].find(z => wrapLines(TALES[c.id], lw, z, 'italic').length * (z + 7) <= y + h - 44 - ly) || 14;
+    wrapText(TALES[c.id], lx + lw / 2, ly, lw, z, '#dccbaa', z + 7, 'center', 'italic');
+  }
+  ctx.strokeStyle = 'rgba(201,162,74,0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 440, y + 30); ctx.lineTo(x + 440, y + h - 44); ctx.stroke();
+  // right page: what it does and what it needs
+  const tx2 = x + 470, tw2 = w - 470 - 34;
+  const SIZES = [[22, 18, 25], [21, 17, 23], [19, 16, 21], [18, 15, 20]];
   let pick = SIZES[SIZES.length - 1];
   for (const z of SIZES) {
-    const [cw, nz, dz, lh] = z; let need = cw * 1.4 + 30 + 30 + 32 + 4 + 26;
-    for (const a of def.abil) need += nz + 6 + wrapLines(a.d, tw - 14, dz).length * lh + 6;
-    for (const cnd of conds) need += wrapLines(cnd.t, tw - 22, dz).length * lh;
-    if (need <= h - 64) { pick = z; break; }
+    const [nz, dz, lh] = z; let need = 34 + 30;
+    for (const a of def.abil) need += nz + 6 + wrapLines(a.d, tw2 - 14, dz).length * lh + 8;
+    for (const cnd of conds) need += wrapLines(cnd.t, tw2 - 22, dz).length * lh;
+    if (need <= h - 90) { pick = z; break; }
   }
-  const [cw, nz, dz, lh] = pick, ccx = x + (w - cw) / 2;
-  drawCard(c, ccx, y + 20, cw);
-  ty = y + 20 + cw * 1.4 + 30;
-  text(def.name, W / 2, ty, 30, '#f0d9a8', 'center', 'bold'); ty += 30;
-  text(`${def.rank} · Cấp ${ROMAN[def.tier]} · gọi được ${WINDOWS[def.win].t}`, W / 2, ty, 17, '#c9a87a', 'center', 'italic'); ty += 32;
+  const [nz, dz, lh] = pick;
+  ty = y + 46;
+  text('Chiêu thức', tx2, ty, nz + 2, '#f0d9a8', 'left', 'bold'); ty += nz + 14;
   def.abil.forEach((a, i) => {
     const on = v.info.ab === i;
-    if (on) { ctx.fillStyle = 'rgba(110,26,20,0.55)'; const lines = wrapLines(a.d, tw - 14, dz); rrect(tx - 8, ty - nz * 0.75, tw + 16, nz + 10 + lines.length * lh, 6); ctx.fill(); }
-    text(a.n, tx, ty, nz, on ? '#ffd37a' : '#e6c98a', 'left', 'bold'); ty += nz + 6;
-    ty += wrapText(a.d, tx + 14, ty, tw - 14, dz, '#e8d8b8', lh); ty += 6;
+    if (on) { ctx.fillStyle = 'rgba(110,26,20,0.55)'; const lines = wrapLines(a.d, tw2 - 14, dz); rrect(tx2 - 8, ty - nz * 0.75, tw2 + 16, nz + 10 + lines.length * lh, 6); ctx.fill(); }
+    text(a.n, tx2, ty, nz, on ? '#ffd37a' : '#e6c98a', 'left', 'bold'); ty += nz + 6;
+    ty += wrapText(a.d, tx2 + 14, ty, tw2 - 14, dz, '#e8d8b8', lh); ty += 8;
   });
-  ty += 4;
-  text('Điều kiện triệu hồi', tx, ty, nz, '#f0d9a8', 'left', 'bold'); ty += 26;
-  for (const cnd of conds) { drawCheck(tx + 6, ty, cnd.ok); ty += wrapText(cnd.t, tx + 22, ty, tw - 22, dz, '#e8d8b8', lh); }
+  ty += 10;
+  text('Điều kiện triệu hồi', tx2, ty, nz + 2, '#f0d9a8', 'left', 'bold'); ty += 28;
+  for (const cnd of conds) { drawCheck(tx2 + 6, ty, cnd.ok); ty += wrapText(cnd.t, tx2 + 22, ty, tw2 - 22, dz, '#e8d8b8', lh); }
   close();
 }
 
@@ -2964,20 +3417,34 @@ const scenes = {
       if (settings.open) { updateSettings(); return; }
       if (rules.open) { updateRules(); return; }
       if (pressed('KeyL')) { rules.open = true; rules.page = 0; SFX.view(); return; }
-      if (pressed('ArrowLeft')) titleDiff = (titleDiff + 3) % 4;
-      if (pressed('ArrowRight')) titleDiff = (titleDiff + 1) % 4;
+      if (pressed('ArrowLeft')) { titleDiff = (titleDiff + 3) % 4; titleSel = 0; }
+      if (pressed('ArrowRight')) { titleDiff = (titleDiff + 1) % 4; titleSel = 0; }
+      if (pressed('ArrowUp')) titleSel = (titleSel + TITLE_MENU.length - 1) % TITLE_MENU.length;
+      if (pressed('ArrowDown')) titleSel = (titleSel + 1) % TITLE_MENU.length;
+      if (pressed('KeyG')) { openGrimoire(); return; }
+      if (pressed('KeyH')) { startTutorial(); scene = 'play'; return; }
       if (pressed('KeyC')) { settings.open = true; return; }
       if (pressed('KeyO')) { enterOnline(); return; }
       processClicks();
       if (settings.open || rules.open) return;
-      if (pressed('Enter') || pressed('Space')) { reset(titleDiff); scene = 'play'; }
+      if (pressed('Enter') || pressed('Space')) TITLE_MENU[titleSel][3]();
     },
     draw() { drawTitleScreen(); },
+  },
+  grimoire: {
+    update(dt) {
+      state.t += dt;
+      if (pressed('Escape') || pressed('KeyG')) { scene = 'title'; return; }
+      if (pressed('ArrowRight')) grim.sel = (grim.sel + 1) % 72; if (pressed('ArrowLeft')) grim.sel = (grim.sel + 71) % 72;
+      if (pressed('ArrowDown')) grim.sel = (grim.sel + 9) % 72; if (pressed('ArrowUp')) grim.sel = (grim.sel + 63) % 72;
+      processClicks();
+    },
+    draw() { drawGrimoire(); },
   },
   online: {
     update(dt) {
       state.t += dt;
-      if (pressed('Escape')) { if (NET.screen === 'menu') scene = 'title'; else { netSend({ t: 'cancel' }); NET.screen = 'menu'; } return; }
+      if (pressed('Escape')) { if (NET.screen === 'menu') scene = 'title'; else { netSend({ t: 'cancel' }); NET.screen = 'menu'; NET.errTitle = ''; } return; }
       if (pressed('Enter') && NET.screen === 'menu') { onlineAct(document.activeElement === domInputs.code && domInputs.code.value ? 'join' : 'quick'); return; }
       processClicks();
     },
@@ -2996,6 +3463,7 @@ const scenes = {
       if (S.exitAsk) { updateExitAsk(); return; }
       if (pressed('Escape') && !S.view && !S.pick) { S.exitAsk = true; SFX.ui(); mouse.clicks.length = 0; return; }
       if (S.view) { if (mouse.clicks.length || pressed('Escape') || pressed('Space') || pressed('Enter')) { S.view = null; mouse.clicks.length = 0; SFX.viewClose(); } return; }
+      if (tutUpdate(dt)) return;
       if (G.phase === 'plan') {
         S.aiT += dt;
         S.hpShown = [G.p[0].hp, G.p[1].hp];
@@ -3013,7 +3481,7 @@ const scenes = {
         }
         const skip = pressed('Space') || pressed('Enter') || mouse.clicks.length > 0;
         mouse.clicks.length = 0;
-        if (S.hold > 0) { S.hold -= dt; if (skip) { S.hold = 0; S.fx = S.fx.filter(f => f.k !== 'king'); } }
+        if (S.hold > 0) { S.hold -= dt; if (skip) { S.hold = 0; S.fx = S.fx.filter(f => f.k !== 'king' && f.k !== 'kline'); if (S.voiceStop) { S.voiceStop(); S.voiceStop = null; } } }
         else if (S.ri < 0) { if (S.phaseT >= tune.revealTime || skip) { S.ri = -1; nextEffect(); } }
         else { S.rt += dt; if (S.rt >= tune.effectTime || skip) nextEffect(); }
       } else if (G.phase === 'summary') {
@@ -3031,10 +3499,12 @@ const scenes = {
       drawBoard();
       drawKingIntros();
       ctx.restore();
+      drawKingLines();
       drawScreenFlash();
       if (state.pick) drawPicker();
       if (state.G.phase === 'summary') drawTurnRecord();
       if (state.G.phase === 'choose') drawChoose();
+      drawTutorial();
       drawViewer();
       if (state.exitAsk) drawExitAsk();
     },
@@ -3058,6 +3528,7 @@ const rules = { open: false, page: 0 };
 const RULE_PAGES = [
   { title: 'Mục tiêu và một lượt', lines: [
     `Mỗi bên có ${tune.startHp} máu và ${tune.handSize} lá đầu ván. Hạ máu đối thủ về 0 là thắng; cả hai cùng về 0 trong một lượt là hòa.`,
+    `Hai bên rút chung một bộ bài: 72 quỷ, mỗi con chỉ có một lá, cùng ${DECK_ITEMS.length * tune.itemCopies} vật phẩm. Lá nào nằm trên tay đối thủ thì bạn không có được.`,
     'Mỗi lượt, hai bên cùng xếp bài úp: tối đa 2 quỷ (3 nếu có tinh linh Linh Không), 1 vật phẩm và 1 lá tinh linh.',
     'Đặt quỷ xuống ô là bảng chọn chiêu hiện ra: bấm chiêu muốn dùng. Bấm lại lá trên bàn để đổi chiêu hoặc rút về tay.',
     'Bấm Lật bài: hai bên lật cùng lúc, các chiêu lần lượt được tung ra, rồi bảng tổng kết lượt hiện lên.',

@@ -173,11 +173,11 @@ wss.on('connection', ws => {
         if (old.ws && old.ws !== ws) try { old.ws.close(); } catch (e) {}
         p = old; p.ws = ws; if (msg.name) p.name = cleanName(msg.name);
         const m = p.match;
-        send(p, { t: 'welcome', token: p.token, name: p.name });
+        send(p, { t: 'welcome', token: p.token, name: p.name, inMatch: !!(m && m.phase !== 'over') });
         if (m && m.phase !== 'over') {
           p.awayAt = null; send(m.players[1 - p.side], { t: 'opback' });
           const s = p.side, od = m.drafts[1 - s];
-          send(p, { t: 'resume', view: viewOf(m, s), opName: m.players[1 - s].name, ready: m.ready[s], opReady: m.ready[1 - s], opDraft: draftCount(od), swapsLeft: m.swaps[s], deadlineMs: Math.max(0, m.deadline[s] - Date.now()), turnSecs: TURN_SECS });
+          send(p, { t: 'resume', view: viewOf(m, s), opName: m.players[1 - s].name, ready: m.ready[s], opReady: m.ready[1 - s], opDraft: draftCount(od), draft: m.drafts[s] || null, swapsLeft: m.swaps[s], deadlineMs: Math.max(0, m.deadline[s] - Date.now()), turnSecs: TURN_SECS });
         }
         return;
       }

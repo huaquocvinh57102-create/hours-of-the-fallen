@@ -17,6 +17,7 @@
   date: 2026-12-13
   ships: true
 # the other five files in vendor/eb-garamond/ (latin 400 italic, latin 700, vietnamese 400, 400 italic, 700) share this entry's origin; OFL.txt is the licence
+# the five music files were re-encoded to 96 kbps MP3 on 2026-12-14 to load faster (originals kept outside the game)
 - path: assets/music/title.mp3
   origin: you
   tool: "Suno AI, made by the person from the prompt in this conversation"
@@ -142,4 +143,118 @@
   tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; leading silence trimmed and peak-normalised with ffmpeg"
   source: {flow: "Hours of the Fallen - SFX", generation: "hpn6Qv5aikUFtBZVaSEc"}
   date: 2026-12-13
+  ships: true
+- path: assets/sfx/firework.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request; whistle lowered, bass lifted and the boom pushed up with a limiter (ffmpeg)"
+  source: {flow: "Hours of the Fallen - SFX", generation: "RpW6Y9p1RvV8QpB3ZABN"}
+  date: 2026-12-14
+  ships: true
+- path: assets/sfx/voice_beleth.mp3
+  origin: ai
+  tool: "ElevenLabs text-to-speech eleven_v4, library voice 'Bloodgrin VF - Evil, Demonic Villain' (KTAbPR4QFlhaTpde6md8), generated on the person's account at their request; trimmed, bass lift, echo and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "ia1ptJQFXiVa3a6gIOne", line: "Who dares summon Beleth? Kneel, mortal... and tremble."}
+  date: 2026-12-14
+  ships: true
+- path: assets/art/beleth.jpg
+  origin: ai
+  tool: "ElevenLabs image gpt-image-2.5-sunburst, generated on the person's account at their request; cropped to the King and horse and resized to 420x504"
+  source: {flow: "Hours of the Fallen - SFX", generation: "Xt6rjXV37CSztKTZ1wBN"}
+  date: 2026-12-14
+  ships: true
+- path: assets/sfx/voice_bael.mp3
+  origin: ai
+  tool: "ElevenLabs text-to-speech eleven_v4, library voice 'Silas - Weathered Villain' (WzVKtqQpTUUQ2JNx8YxI), generated on the person's account at their request; trimmed, bass lift, echo and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "d755Kt43gsCyG6FtQGIE"}
+  date: 2026-12-14
+  ships: true
+- path: assets/art/bael.jpg
+  origin: ai
+  tool: "ElevenLabs image gpt-image-2.5-sunburst, generated on the person's account at their request; cropped around the figure and resized to 420x504"
+  source: {flow: "Hours of the Fallen - SFX", generation: "D0euHkiP6z99Z58X6gUQ"}
+  date: 2026-12-14
+  ships: true
+- path: assets/sfx/voice_paimon.mp3
+  origin: ai
+  tool: "ElevenLabs text-to-speech eleven_v4, library voice 'Lord Nyx - Deep, Demonic Villain' (KjuWmOt9t4c5YfNrJTvn), generated on the person's account at their request; trimmed, bass lift, echo and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "UzWrEOxjve0NeIyieiP2"}
+  date: 2026-12-14
+  ships: true
+- path: assets/art/paimon.jpg
+  origin: ai
+  tool: "ElevenLabs image gpt-image-2.5-sunburst, generated on the person's account at their request; cropped around the figure and resized to 420x504"
+  source: {flow: "Hours of the Fallen - SFX", generation: "SjrtRcNfdj1FFQZR9aKO"}
+  date: 2026-12-14
+  ships: true
+- path: assets/sfx/voice_purson.mp3
+  origin: ai
+  tool: "ElevenLabs text-to-speech eleven_v4, library voice 'Jacob L. - Villain, Horror, Cinematic' (1aPDmPEYltTp3yDMQLiT), generated on the person's account at their request; trimmed, bass lift, echo and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "gQ4pJWSRw2CsGz8AuHNh"}
+  date: 2026-12-14
+  ships: true
+- path: assets/art/purson.jpg
+  origin: ai
+  tool: "ElevenLabs image gpt-image-2.5-sunburst, generated on the person's account at their request; cropped around the figure and resized to 420x504"
+  source: {flow: "Hours of the Fallen - SFX", generation: "7sjj8592GtzCRwxZHo8y"}
+  date: 2026-12-14
+  ships: true
+- path: assets/sfx/voice_asmoday.mp3
+  origin: ai
+  tool: "ElevenLabs text-to-speech eleven_v4, library voice 'Ancient Beast - Monster and Villain' (C6J5avpvCt5D3XfSKeaC), generated on the person's account at their request; trimmed, bass lift, echo and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "94a8uWWVtLUuodgK5def"}
+  date: 2026-12-14
+  ships: true
+- path: assets/art/asmoday.jpg
+  origin: ai
+  tool: "ElevenLabs image gpt-image-2.5-sunburst, generated on the person's account at their request; cropped around the figure and resized to 420x504"
+  source: {flow: "Hours of the Fallen - SFX", generation: "xebYlx9dU7Bw80epZtRC"}
+  date: 2026-12-14
+  ships: true
+- path: assets/sfx/voice_vine.mp3
+  origin: ai
+  tool: "ElevenLabs text-to-speech eleven_v4, library voice 'Villain - harsh, abrasive, and volatile' (TDTTIZEngvvWARkECefs), generated on the person's account at their request; trimmed, bass lift, echo and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "EQRv0zvb0d4QtRmda56p"}
+  date: 2026-12-14
+  ships: true
+- path: assets/art/vine.jpg
+  origin: ai
+  tool: "ElevenLabs image gpt-image-2.5-sunburst, generated on the person's account at their request; cropped around the figure and resized to 420x504"
+  source: {flow: "Hours of the Fallen - SFX", generation: "vUAv7km0DBRIwTZ4byKs"}
+  date: 2026-12-14
+  ships: true
+- path: assets/sfx/voice_balam.mp3
+  origin: ai
+  tool: "ElevenLabs text-to-speech eleven_v4, library voice 'Bloodgrin VF - Evil, Demonic Villain' (KTAbPR4QFlhaTpde6md8), generated on the person's account at their request; trimmed, bass lift, echo and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "wqtxnpH9KF2BF1w0SS4b"}
+  date: 2026-12-14
+  ships: true
+- path: assets/art/balam.jpg
+  origin: ai
+  tool: "ElevenLabs image gpt-image-2.5-sunburst, generated on the person's account at their request; cropped around the figure and resized to 420x504"
+  source: {flow: "Hours of the Fallen - SFX", generation: "7Xxrbd5lcWqkqQ4BEKRs"}
+  date: 2026-12-14
+  ships: true
+- path: assets/sfx/voice_zagan.mp3
+  origin: ai
+  tool: "ElevenLabs text-to-speech eleven_v4, library voice 'Joe - Deep Voice Evil Villain Final Boss' (RsWhJadjwfxA0DsrtYJe), generated on the person's account at their request; trimmed, bass lift, echo and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "JaWIHCqK5wSeVmFpIoHe"}
+  date: 2026-12-14
+  ships: true
+- path: assets/art/zagan.jpg
+  origin: ai
+  tool: "ElevenLabs image gpt-image-2.5-sunburst, generated on the person's account at their request; cropped around the figure and resized to 420x504"
+  source: {flow: "Hours of the Fallen - SFX", generation: "nCKwUoV8IVGGmWgsCkck"}
+  date: 2026-12-14
+  ships: true
+- path: assets/sfx/voice_belial.mp3
+  origin: ai
+  tool: "ElevenLabs text-to-speech eleven_v4, library voice 'Final Boss - Evil All Powerful Villain' (d3qrd1ge6zWDvUxIeXiH), generated on the person's account at their request; trimmed, bass lift, echo and peak-normalised with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "IKiWKdW0FV2vHvh9cMOv"}
+  date: 2026-12-14
+  ships: true
+- path: assets/art/belial.jpg
+  origin: ai
+  tool: "ElevenLabs image gpt-image-2.5-sunburst, generated on the person's account at their request; cropped around the figure and resized to 420x504"
+  source: {flow: "Hours of the Fallen - SFX", generation: "otr4c8POgxvPut6sY4RC"}
+  date: 2026-12-14
   ships: true

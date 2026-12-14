@@ -17,6 +17,7 @@ window.CONFIG = {
   maxItems: { value: 1, min: 1, max: 1, step: 1 },          // ô vật phẩm trên bàn: một ô, đối thủ không thấy bên trong
   swapsPerTurn: { value: 2, min: 0, max: 4, step: 1 },      // số lần đổi lá mỗi lượt
   sealCooldown: { value: 3, min: 1, max: 8, step: 1 },      // Ấn Solomon: dùng xong nghỉ chừng này lượt (cho một quỷ gọi ngoài giờ)
+  itemCopies: { value: 2, min: 1, max: 3, step: 1 },        // bộ bài chung: 72 quỷ (mỗi con một lá) + bộ 10 vật phẩm nhân chừng này lần
 
   // ---- The clock ----
   startHour: { value: 8, min: 0, max: 22, step: 2 },        // giờ đầu ván
