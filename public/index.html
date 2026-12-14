@@ -339,6 +339,16 @@ function domInput(key, x, y, w, h, o = {}) { // a real text box laid over the ca
   el._seen = true;
   return el;
 }
+// Copy the invite link. Inside another site's frame (itch.io) the clipboard may be refused, so try the old
+// way on the text box first, then the clipboard; if both fail, leave the link selected for the player to copy.
+function copyInvite(link) {
+  const ok = () => { NET.copied = true; NET.copyFail = false; };
+  const el = domInputs.link; let done = false;
+  if (el) { try { el.focus(); el.select(); el.setSelectionRange(0, el.value.length); done = document.execCommand('copy'); } catch (e) {} }
+  if (done) { ok(); return; }
+  const fail = () => { NET.copied = false; NET.copyFail = true; if (el) { try { el.focus(); el.select(); } catch (e) {} } };
+  try { navigator.clipboard.writeText(link).then(ok, fail); } catch (e) { fail(); }
+}
 function sweepInputs() { for (const k of Object.keys(domInputs)) { const el = domInputs[k]; if (!el._seen) { el.remove(); delete domInputs[k]; } else el._seen = false; } }
 function enterOnline() {
   scene = 'online'; NET.screen = 'menu'; NET.err = '';
@@ -389,15 +399,17 @@ function drawOnlineScreen() {
       spaced(tr('MÃ PHÒNG', "ROOM CODE"), X, 340, 14, BONE_DIM, 0.3);
       spaced(NET.code, X - 2, 392, 64, BONE, 0.22, 'left', 'bold');
       const link = `${serverBase()}/?room=${NET.code}`;
-      font(15); let shown = link; while (ctx.measureText(shown).width > w && shown.length > 12) shown = '…' + shown.slice(2);
-      text(shown, X, 444, 16, 'rgba(236,227,210,0.7)', 'left');
-      quietBtn('copy', NET.copied ? tr('Đã sao chép link ✓', "Link copied ✓") : tr('Sao chép link mời', "Copy invite link"), X, 474, w, 50, () => { try { navigator.clipboard.writeText(link); NET.copied = true; } catch (e) {} }, { primary: !NET.copied, size: 19 });
+      // the link sits in a real text box, so it can always be selected by hand (a long press on a phone)
+      const linkEl = domInput('link', X, 422, w, 38, { max: 300, value: link });
+      if (!linkEl._ro) { linkEl._ro = true; linkEl.readOnly = true; linkEl.addEventListener('focus', () => linkEl.select()); linkEl.addEventListener('click', () => linkEl.select()); }
+      if (linkEl.value !== link) linkEl.value = link;
+      quietBtn('copy', NET.copied ? tr('Đã sao chép link ✓', "Link copied ✓") : NET.copyFail ? tr('Hãy chọn link ở ô trên rồi sao chép', "Select the link above and copy it") : tr('Sao chép link mời', "Copy invite link"), X, 474, w, 50, () => copyInvite(link), { primary: !NET.copied, size: 19 });
       by = 540;
     } else if (sc !== 'error') {
       if (!NET.waitT0 || NET.waitScreen !== sc) { NET.waitT0 = t; NET.waitScreen = sc; }
       const e = Math.floor(t - NET.waitT0); spaced(`${Math.floor(e / 60)}:${String(e % 60).padStart(2, '0')}`, X, 350, 30, BONE_DIM, 0.12);
     }
-    quietBtn('cancel', sc === 'error' ? tr('‹  Quay lại', "‹  Back") : tr('Hủy (Esc)', "Cancel (Esc)"), X, by, 180, 42, () => { netSend({ t: 'cancel' }); NET.screen = 'menu'; NET.copied = false; NET.errTitle = ''; }, { size: 17 });
+    quietBtn('cancel', sc === 'error' ? tr('‹  Quay lại', "‹  Back") : tr('Hủy (Esc)', "Cancel (Esc)"), X, by, 180, 42, () => { netSend({ t: 'cancel' }); NET.screen = 'menu'; NET.copied = false; NET.copyFail = false; NET.errTitle = ''; }, { size: 17 });
   }
   drawSpeaker(1252, 28, muted);
 }
