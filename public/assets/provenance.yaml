@@ -258,3 +258,33 @@
   source: {flow: "Hours of the Fallen - SFX", generation: "otr4c8POgxvPut6sY4RC"}
   date: 2026-12-14
   ships: true
+- path: assets/icon/icon.svg
+  origin: code
+  tool: "hand-written SVG (Solomon's seal on a red disc)"
+  model: "claude-opus-5-5"
+  date: 2026-12-14
+  ships: true
+- path: assets/icon/icon-32.png
+  origin: code
+  tool: "hand-written SVG (Solomon's seal on a red disc); PNG rendered from it with Chromium"
+  model: "claude-opus-5-5"
+  date: 2026-12-14
+  ships: true
+- path: assets/icon/icon-180.png
+  origin: code
+  tool: "hand-written SVG (Solomon's seal on a red disc); PNG rendered from it with Chromium"
+  model: "claude-opus-5-5"
+  date: 2026-12-14
+  ships: true
+- path: assets/icon/icon-192.png
+  origin: code
+  tool: "hand-written SVG (Solomon's seal on a red disc); PNG rendered from it with Chromium"
+  model: "claude-opus-5-5"
+  date: 2026-12-14
+  ships: true
+- path: assets/icon/icon-512.png
+  origin: code
+  tool: "hand-written SVG (Solomon's seal on a red disc); PNG rendered from it with Chromium"
+  model: "claude-opus-5-5"
+  date: 2026-12-14
+  ships: true
