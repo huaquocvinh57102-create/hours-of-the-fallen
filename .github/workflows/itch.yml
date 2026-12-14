@@ -1,0 +1,34 @@
+# Every push to main also updates the game on itch.io, so the zip never has to be uploaded by hand.
+# One-time setup: add the itch.io API key as the repository secret BUTLER_API_KEY.
+name: Publish to itch.io
+on:
+  push:
+    branches: [main]
+    paths: ['public/**', '.github/workflows/itch.yml']
+  workflow_dispatch:
+jobs:
+  itch:
+    runs-on: ubuntu-latest
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+      ITCH_TARGET: alexandervandorthetoilet/hours-of-the-fallen:html
+      SERVER_URL: https://hours-of-the-fallen.onrender.com
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the itch.io copy (the same game, pointed at the Render server)
+        run: |
+          cp -r public itch-build
+          python3 - <<'PY'
+          p = 'itch-build/index.html'; s = open(p, encoding='utf8').read()
+          old = '<script src="config.js"></script>'
+          assert s.count(old) == 1, 'config.js script tag not found'
+          s = s.replace(old, '<script>window.HOTF_SERVER = "' + __import__('os').environ['SERVER_URL'] + '";</script>\n' + old)
+          open(p, 'w', encoding='utf8').write(s)
+          PY
+          grep -c 'HOTF_SERVER = ' itch-build/index.html
+      - name: Upload with butler
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then echo "No BUTLER_API_KEY secret yet: skipping the itch.io upload."; exit 0; fi
+          curl -sSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip && chmod +x butler && ./butler -V
+          ./butler push itch-build "$ITCH_TARGET" --userversion "$(date -u +%Y.%m.%d)-${GITHUB_SHA::7}"
