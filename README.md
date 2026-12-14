@@ -1,5 +1,7 @@
 # Hours of the Fallen — Giờ Của Kẻ Sa Ngã (bản trực tuyến)
 
+**Chơi ngay / Play now:** [itch.io](https://alexandervandorthetoilet.itch.io/hours-of-the-fallen) · [hours-of-the-fallen.onrender.com](https://hours-of-the-fallen.onrender.com)
+
 Máy chủ này vừa phát trang game, vừa làm trọng tài cho các trận đấu qua mạng.
 Bài trên tay đối thủ được giữ kín trên máy chủ, người chơi không xem trộm được.
 

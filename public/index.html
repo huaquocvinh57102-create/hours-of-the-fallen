@@ -2772,6 +2772,8 @@ function drawTitleScreen() {
   text(CONTROLS[2], X, 700, 14, 'rgba(236,227,210,0.55)', 'left');
   ctx.restore();
   menuMouse = { x: mouse.x, y: mouse.y };
+  // a way to the itch.io page, except when the game is already being played there
+  if (!window.HOTF_SERVER && !/itch\.(io|zone)$/.test(location.hostname)) quietBtn('itch', tr('Trang itch.io ↗', 'itch.io page ↗'), 870, 12, 156, 34, () => window.open('https://alexandervandorthetoilet.itch.io/hours-of-the-fallen', '_blank', 'noopener'), { size: 15 });
   quietBtn('full', document.fullscreenElement ? tr('Thu nhỏ (F)', "Exit fullscreen (F)") : tr('Toàn màn hình (F)', "Fullscreen (F)"), 1036, 12, 180, 34, goFullscreen, { size: 15 });
   drawSpeaker(1252, 28, muted);
   if (settings.open) drawSettings();
