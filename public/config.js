@@ -4,7 +4,7 @@
 // Every tuning value lives here, each with value, min, max and step. The game reads them live
 // through tune.<name> (index.html); the tweak panel, an add-on, writes them back here.
 window.CONFIG = {
-  seed: 1, // every gameplay random call reads rng(), seeded from this (or ?seed= in the address)
+  seed: 0, // every gameplay random call reads rng(), seeded from this (or ?seed= in the address); 0 = a fresh shuffle every match
   volume: { value: 0.5, min: 0, max: 1, step: 0.05 },
   musicVolume: { value: 0.6, min: 0, max: 1, step: 0.05 },   // nhạc nền màn hình chờ và trong trận
   musicLowHp: { value: 10, min: 0, max: 30, step: 1 },       // một bên còn từ chừng này máu trở xuống: chuyển sang nhạc cao trào
@@ -42,8 +42,19 @@ window.CONFIG = {
   aiThinkTime: { value: 0.6, min: 0, max: 2, step: 0.1 },   // máy "suy nghĩ" trước khi úp bài
 
   // ---- The AI, by difficulty (Dễ / Vừa / Khó / Siêu Khó) ----
-  recklessEasy: { value: 0.4, min: 0, max: 1, step: 0.05 },   // Dễ: xác suất gọi liều mỗi lá
-  recklessMedium: { value: 0.12, min: 0, max: 1, step: 0.05 },// Vừa: xác suất thêm một lá gọi liều
-  phantomHit: { value: 5, min: 0, max: 12, step: 1 },          // Vừa, Khó: đòn giả định của người chơi khi máy tính toán
+  // The machine never sees hidden cards: it imagines the opponent's hand ("worlds") from the cards it
+  // cannot see, guesses the opponent's best replies in each, and picks what does best across them.
+  recklessEasy: { value: 0.03, min: 0, max: 1, step: 0.01 },  // Dễ: xác suất mỗi lượt lỡ gọi một quỷ thiếu điều kiện (chỉ ở mức Dễ)
+  aiEasyTop: { value: 4, min: 1, max: 8, step: 1 },           // Dễ: chọn ngẫu nhiên trong chừng này nước đi tốt nhất
+  aiEasyOne: { value: 0.35, min: 0, max: 1, step: 0.05 },     // Dễ: xác suất chỉ gọi một quỷ dù gọi được hai
+  aiWorlds1: { value: 2, min: 1, max: 12, step: 1 },          // Vừa: số tay bài tưởng tượng của đối thủ
+  aiWorlds2: { value: 4, min: 1, max: 12, step: 1 },          // Khó
+  aiWorlds3: { value: 8, min: 1, max: 16, step: 1 },          // Siêu Khó
+  aiReplies1: { value: 1, min: 1, max: 4, step: 1 },          // Vừa: số cách đáp trả của đối thủ xét trong mỗi tay tưởng tượng
+  aiReplies2: { value: 2, min: 1, max: 4, step: 1 },          // Khó
+  aiReplies3: { value: 3, min: 1, max: 4, step: 1 },          // Siêu Khó
+  aiShortlist: { value: 14, min: 4, max: 40, step: 1 },       // số nước đi được xét kỹ (sau vòng lọc nhanh)
+  aiCaution: { value: 0.3, min: 0, max: 1, step: 0.05 },      // Siêu Khó: trọng số cho tình huống xấu nhất
+  phantomHit: { value: 5, min: 0, max: 12, step: 1 },          // vòng lọc nhanh: đòn giả định của người chơi
   aiCycleValue: { value: 1.2, min: 0, max: 4, step: 0.1 },     // máy coi trọng việc thay bài trên tay bao nhiêu (điểm mỗi lá đánh ra)
 };

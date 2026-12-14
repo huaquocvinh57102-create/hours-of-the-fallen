@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-function makeEngine(publicDir) {
+function makeEngine(publicDir, lang = 'vi') {
   const html = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
   const script = html.split('<script>')[1].split('</script>')[0];
   const config = fs.readFileSync(path.join(publicDir, 'config.js'), 'utf8');
@@ -23,6 +23,7 @@ function makeEngine(publicDir) {
     fetch: () => Promise.reject(new Error('no network')), WebSocket: function () { throw new Error('no ws'); },
   };
   sandbox.window = sandbox;
+  sandbox.HOTF_LANG = lang; // the game's texts (logs of what happened) are built in this language
   vm.createContext(sandbox);
   vm.runInContext(config, sandbox, { filename: 'config.js' });
   if (process.env.START_HP) vm.runInContext(`CONFIG.startHp.value = ${Number(process.env.START_HP)};`, sandbox); // shorter matches for testing

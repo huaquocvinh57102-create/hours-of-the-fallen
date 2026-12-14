@@ -17,7 +17,8 @@ const SHOW_GRACE = 35;                                    // seconds for the rev
 const AWAY_SECS = Number(process.env.AWAY_SECS) || 120;  // a dropped player's seat is kept this long
 const ROOM_TTL = 30 * 60 * 1000;                          // an unfilled room closes after this
 
-const E = makeEngine(PUBLIC);
+const E = makeEngine(PUBLIC, 'vi');
+const EN = makeEngine(PUBLIC, 'en'); // the same rules again, to write each turn's story in English for English players
 
 // ---------------------------------------------------------------- static files
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.json': 'application/json', '.yaml': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
@@ -43,7 +44,8 @@ let queue = [];            // players waiting for a quick match
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => { let c; do { c = Array.from({ length: 6 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join(''); } while (rooms.has(c)); return c; };
-const cleanName = s => (String(s || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 20)) || `Người gọi ${crypto.randomInt(1000, 9999)}`;
+const cleanName = (s, lang) => (String(s || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 20)) || `${lang === 'en' ? 'Summoner' : 'Người gọi'} ${crypto.randomInt(1000, 9999)}`;
+const cleanLang = l => (l === 'en' ? 'en' : 'vi');
 const send = (p, msg) => { if (p && p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); };
 
 // Work inside one match: its own random seed and card counter are loaded into the shared engine.
@@ -109,9 +111,29 @@ function cleanDraft(m, s, d) {
   return out;
 }
 function verdict(G, s) { const a = G.p[s].hp > 0, b = G.p[1 - s].hp > 0; return a && b ? null : !a && !b ? 'draw' : a ? 'win' : 'lose'; }
+// The turn's story in English: the same turn replayed on a copy taken before it, with the same dice,
+// in the English sandbox. Only its logs are kept; the match itself lives in the Vietnamese one.
+function englishStory(snap, d) {
+  EN.setSeed(snap.seed); EN.setUid(snap.uid);
+  const G = snap.G, P = G.p, byUid = new Map();
+  for (const s of [0, 1]) for (const c of P[s].hand) byUid.set(c.uid, c);
+  const card = c => (c ? byUid.get(c.uid) : null);
+  const dd = d.map(x => ({ slots: x.slots.map(y => ({ ...y, card: card(y.card) })), item: card(x.item), spirit: card(x.spirit), spAb: x.spAb }));
+  if (dd.some(x => x.slots.some(y => !y.card))) return null;
+  for (const s of [0, 1]) { const used = new Set([...dd[s].slots.map(x => x.card.uid), dd[s].item && dd[s].item.uid, dd[s].spirit && dd[s].spirit.uid].filter(Boolean)); P[s].hand = P[s].hand.filter(c => !used.has(c.uid)); P[s].sealId = null; }
+  const plays = dd.map(x => x.slots), log = [], endLog = [];
+  for (const s of [0, 1]) { if (dd[s].spirit) EN.placeSpirit(G, s, dd[s].spirit, dd[s].spAb, log); else if (P[s].spirit) P[s].spirit.ab = dd[s].spAb; }
+  EN.resolveTurn(G, plays, EN.rng, log);
+  for (const s of [0, 1]) if (dd[s].item) EN.placeItem(P[s], dd[s].item, EN.rng);
+  if (!verdict(G, 0)) EN.endTurn(G, plays, EN.rng, endLog);
+  return { log, endLog, hp: [P[0].hp, P[1].hp] };
+}
 function resolve(m) {
+  const snap = m.players.some(p => p.lang === 'en') ? { G: structuredClone(m.G), seed: m.seed, uid: m.uid } : null;
   withMatch(m, () => {
     const G = m.G, P = G.p, d = [0, 1].map(s => cleanDraft(m, s, m.drafts[s]));
+    // the plays as chosen, before this turn's effects change them (a flip rewrites x.ab), for the English replay
+    const dPlain = snap ? d.map(x => ({ slots: x.slots.map(y => ({ ...y, card: { uid: y.card.uid } })), item: x.item && { uid: x.item.uid }, spirit: x.spirit && { uid: x.spirit.uid }, spAb: x.spAb })) : null;
     for (const s of [0, 1]) { const used = new Set([...d[s].slots.map(x => x.card.uid), d[s].item && d[s].item.uid, d[s].spirit && d[s].spirit.uid].filter(Boolean)); P[s].hand = P[s].hand.filter(c => !used.has(c.uid)); P[s].sealId = null; }
     const plays = d.map(x => x.slots);
     const log = [];
@@ -122,10 +144,13 @@ function resolve(m) {
     const endLog = [];
     let over = verdict(G, 0);
     if (!over) { E.endTurn(G, plays, E.rng, endLog); over = verdict(G, 0); }
+    let en = null;
+    if (snap) { try { en = englishStory(snap, dPlain); } catch (e) { console.error('english story', e); } }
+    if (en && (en.hp[0] !== G.p[0].hp || en.hp[1] !== G.p[1].hp)) { console.error('english story diverged'); en = null; } // never tell a different story
     if (!over) startTurn(m); else { m.phase = 'over'; m.shown = [[], []]; }
     for (const s of [0, 1]) {
-      const p = m.players[s];
-      send(p, { t: 'result', plays: [plays[s].map(playOut), plays[1 - s].map(playOut)], log: log.map(e => flipEntry(e, s)), endLog: endLog.map(e => flipEntry(e, s)),
+      const p = m.players[s], story = p.lang === 'en' && en ? en : { log, endLog };
+      send(p, { t: 'result', plays: [plays[s].map(playOut), plays[1 - s].map(playOut)], log: story.log.map(e => flipEntry(e, s)), endLog: story.endLog.map(e => flipEntry(e, s)),
         mid: mid[s], next: viewOf(m, s), over: over ? verdict(G, s) : null, swapsLeft: m.swaps[s], turnSecs: TURN_SECS });
     }
     if (over) finish(m, null);
@@ -171,7 +196,7 @@ wss.on('connection', ws => {
       const old = typeof msg.token === 'string' && players.get(msg.token);
       if (old) { // the same player again: take the seat back
         if (old.ws && old.ws !== ws) try { old.ws.close(); } catch (e) {}
-        p = old; p.ws = ws; if (msg.name) p.name = cleanName(msg.name);
+        p = old; p.ws = ws; if (msg.lang) p.lang = cleanLang(msg.lang); if (msg.name) p.name = cleanName(msg.name, p.lang);
         const m = p.match;
         send(p, { t: 'welcome', token: p.token, name: p.name, inMatch: !!(m && m.phase !== 'over') });
         if (m && m.phase !== 'over') {
@@ -181,7 +206,8 @@ wss.on('connection', ws => {
         }
         return;
       }
-      p = { token: crypto.randomUUID(), name: cleanName(msg.name), ws, match: null, side: 0, lastEmote: 0 };
+      const lang = cleanLang(msg.lang);
+      p = { token: crypto.randomUUID(), name: cleanName(msg.name, lang), lang, ws, match: null, side: 0, lastEmote: 0 };
       players.set(p.token, p);
       send(p, { t: 'welcome', token: p.token, name: p.name });
       return;
@@ -209,7 +235,7 @@ wss.on('connection', ws => {
         if (m && m.phase !== 'over') return;
         const code = String(msg.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
         const r = rooms.get(code);
-        if (!r || !r.host.ws || r.host.ws.readyState !== 1) { send(p, { t: 'error', msg: 'Không tìm thấy phòng này, hoặc chủ phòng đã rời đi.' }); return; }
+        if (!r || !r.host.ws || r.host.ws.readyState !== 1) { send(p, { t: 'error', msg: p.lang === 'en' ? 'Room not found, or its host has left.' : 'Không tìm thấy phòng này, hoặc chủ phòng đã rời đi.' }); return; }
         if (r.host === p) { send(p, { t: 'room', code }); return; }
         leaveEverything(p); rooms.delete(code); startMatch(r.host, p);
         break;
