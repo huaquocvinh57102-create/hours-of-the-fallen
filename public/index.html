@@ -2611,7 +2611,7 @@ function menuRow(i, num, label, key, fn, x, y, w) {
   ui.buttons.push({ id: 'm' + i, x: x - 24, y: top, w: w + 24, h, fn });
 }
 const TITLE_MENU = [
-  ['I', tr('Đấu với máy', "Play the machine"), 'Enter', () => { reset(titleDiff); scene = 'play'; }],
+  ['I', tr('Đấu với máy', "Play vs. computer"), 'Enter', () => { reset(titleDiff); scene = 'play'; }],
   ['II', tr('Học chơi', "Learn to play"), 'H', () => { startTutorial(); scene = 'play'; }],
   ['III', tr('Chơi trực tuyến', "Play online"), 'O', () => enterOnline()],
   ['IV', tr('Luật chơi', "Rules"), 'L', () => { rules.open = true; rules.page = 0; }],
@@ -2668,7 +2668,7 @@ function drawGrimoire() {
 // what it asks. The hand is nudged so the thing being taught can be done (a card in its hour on turn 1,
 // a card out of its hour for the Seal on turn 2).
 const TUT = [
-  { say: tr('Chào mừng đến buổi học đầu tiên. Trong hai lượt đầu, bảng này sẽ chỉ bạn từng bước. Sau đó bạn tự chơi tiếp với máy ở mức Dễ.', "Welcome to your first lesson. For the first two turns this panel guides you step by step. After that you play on alone against the Easy machine."), at: null },
+  { say: tr('Chào mừng đến buổi học đầu tiên. Trong hai lượt đầu, bảng này sẽ chỉ bạn từng bước. Sau đó bạn tự chơi tiếp với máy ở mức Dễ.', "Welcome to your first lesson. For the first two turns this panel guides you step by step. After that you play on alone against the computer on Easy."), at: null },
   { say: tr('Đây là Đồng hồ giờ. Mỗi quỷ chỉ chịu đến trong khung giờ của nó. Mỗi lượt, giờ trôi thêm vài tiếng; ngày và đêm thay nhau.', "This is the Clock of Hours. Each demon comes only in its own hours. Every turn the clock moves on a few hours; day and night take turns."), at: [14, 176, 250, 250] },
   { say: tr('Mỗi bên có 30 máu: của bạn ở dưới, của đối thủ ở trên. Ai hết máu trước thì thua.', "Each side has 30 HP: yours below, your opponent's above. Whoever runs out first loses."), at: [10, 10, 254, 68], at2: [10, 642, 254, 68] },
   { say: tr('Hai bên rút chung bộ bài này. Mỗi con quỷ chỉ có một lá: Vua nào đã về tay đối thủ thì bạn không gọi được nữa.', "Both sides draw from this one deck. Each demon has a single card: a King in your opponent's hand is one you cannot summon."), at: [100, 478, 110, 150] },
