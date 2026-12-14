@@ -28,6 +28,7 @@ jobs:
           grep -c 'HOTF_SERVER = ' itch-build/index.html
       - name: Upload with butler
         run: |
+          export BUTLER_API_KEY="$(printf %s "$BUTLER_API_KEY" | tr -d '[:space:]')"  # a pasted key often carries a space or a line break
           if [ -z "$BUTLER_API_KEY" ]; then echo "No BUTLER_API_KEY secret yet: skipping the itch.io upload."; exit 0; fi
           curl -sSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
           unzip -q butler.zip && chmod +x butler && ./butler -V
