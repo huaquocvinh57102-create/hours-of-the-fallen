@@ -2789,10 +2789,10 @@ function tutFrame(r, t) {
   ctx.save(); ctx.strokeStyle = `rgba(224,118,106,${a})`; ctx.lineWidth = 3; ctx.shadowColor = '#e0766a'; ctx.shadowBlur = 14; ctx.strokeRect(x, y, w, h); ctx.restore();
 }
 function drawTutorial() {
-  const S = state, T = S.tut; if (!T || S.exitAsk || S.view) return;
+  const S = state, T = S.tut; if (!T || S.exitAsk || S.view || S.pick) return; // a dialog open is its own guide
   const st = TUT[T.i], G = S.G;
   if (st.wait && st.low && G.phase === 'choose') return;
-  if (G.phase === 'summary' && !st.low) return;
+  if (G.phase === 'summary') return; // the summary has its own button to go on; never cover it
   for (const r of [st.at, st.at2]) if (r) tutFrame(r, S.t);
   // the panel: beside what it points at, never on top of it
   const K = PHONE ? 1.4 : 1; // larger panel and type on a phone
@@ -2805,7 +2805,21 @@ function drawTutorial() {
   else { const [ax, ay, aw, ah] = st.at; px = Math.min(W - pw - 12, Math.max(12, ax + aw / 2 - pw / 2)); py = ay > H / 2 ? ay - ph - 18 : ay + ah + 18; if (st.at2 && st.at2[1] < py + ph && st.at2[1] + st.at2[3] > py) py = Math.max(12, Math.min(st.at[1], st.at2[1]) - ph - 18); }
   if (st.at && st.at[0] < 30 && !st.side && !st.pos) { px = st.at[0] + st.at[2] + 18; py = Math.max(12, st.at[1]); }
   py = Math.max(12, Math.min(H - ph - 12, py));
-  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 24; ctx.fillStyle = 'rgba(14,12,15,0.96)'; ctx.fillRect(px, py, pw, ph); ctx.restore();
+  // never over a button, a card or what it points at: try other places and keep the one that covers least
+  // (worked out once per step and screen state, so the panel does not wander)
+  const memo = `${T.i}|${G.phase}|${ui.buttons.length}|${ui.cards.length}|${PHONE}`;
+  if (T.memo !== memo) {
+    const want = [px, py];
+    const avoid = [...ui.buttons.map((b) => [b.x, b.y, b.w, b.h, 4]), ...ui.cards.filter((c) => !c.empty).map((c) => [c.x, c.y, c.w, c.h, 2]), ...[st.at, st.at2].filter(Boolean).map((r) => [...r, 8])];
+    const cost = (x, y) => avoid.reduce((n, [ax, ay, aw, ah, wt]) => n + Math.max(0, Math.min(x + pw, ax + aw) - Math.max(x, ax)) * Math.max(0, Math.min(y + ph, ay + ah) - Math.max(y, ay)) * wt, 0) + Math.hypot(x - want[0], y - want[1]) * 0.5;
+    const xs = [want[0], 12, (W - pw) / 2, W - pw - 12], ys = [want[1], 12, 90, (H - ph) / 2, H - ph - 12];
+    if (st.at) { xs.push(st.at[0] + st.at[2] + 18, st.at[0] - pw - 18); ys.push(st.at[1] - ph - 18, st.at[1] + st.at[3] + 18); }
+    let best = want, bc = cost(...want);
+    for (const x0 of xs) for (const y0 of ys) { const x = Math.max(12, Math.min(W - pw - 12, x0)), y = Math.max(12, Math.min(H - ph - 12, y0)), c = cost(x, y); if (c < bc) { bc = c; best = [x, y]; } }
+    T.memo = memo; T.place = best;
+  }
+  [px, py] = T.place;
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 24; ctx.fillStyle = 'rgba(14,12,15,0.96)'; ctx.fillRect(px, py, pw, ph); ctx.restore(); cover(px, py, pw, ph, 'guide');
   ctx.strokeStyle = 'rgba(224,118,106,0.85)'; ctx.lineWidth = 1; ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1); ctx.fillStyle = BLOOD; ctx.fillRect(px, py, 3, ph);
   spaced(tr(`HƯỚNG DẪN  ·  ${T.i + 1} / ${TUT.length}`, `TUTORIAL  ·  ${T.i + 1} / ${TUT.length}`), px + 20, py + 24 * K, 12 * K, '#e0766a', 0.3);
   lines.forEach((l, k) => text(l, px + 20, py + 54 * K + k * LH, 18 * K, BONE, 'left'));
@@ -2993,7 +3007,7 @@ function drawEndScreen(kind) {
 }
 
 // ==== Scenes ================================================================================
-let scene, state, ui = { buttons: [], cards: [] };
+let scene, state, ui = { buttons: [], cards: [], covers: [] };
 const DIFF = [tr('Dễ', "Easy"), tr('Vừa', "Normal"), tr('Khó', "Hard"), tr('Siêu Khó', "Expert")];
 const DIFF_NOTE = [tr('Máy đánh nhẹ tay, thỉnh thoảng lỡ gọi sai', "Plays lightly, now and then summons by mistake"), tr('Máy tính một nước, không gọi sai', "Thinks one move ahead, never summons wrongly"), tr('Máy đoán bài của bạn rồi tính kỹ', "Guesses your cards and thinks carefully"), tr('Máy đoán sâu, tính cả tình huống xấu nhất', "Guesses deep and weighs the worst case")];
 let titleDiff = 1;
@@ -3432,8 +3446,13 @@ function drawSpiritColumn() {
 // The record of the turn, over the hand: your side left, the opponent's right.
 // The record of the turn: your side left, the opponent's right. Over the hand while the cards
 // play out, then in the middle of the screen until the player moves on.
-function drawRecord(x, y, w, h, upto, size) {
-  const S = state, lh = Math.round(size * 1.3);
+function drawRecord(x, y, w, h, upto, size, grow = false) {
+  const S = state;
+  if (grow) { // a phone gets the largest type at which every line of the turn still fits
+    const need = (z) => Math.max(...[0, 1].map((s) => { let n = 0; for (let i = 0; i <= upto; i++) { const e = S.reveal[i]; if (e && e.s === s) n += (wrapLines(e.title, w / 2 - 40, z, 'bold').length + wrapLines(e.txt, w / 2 - 50, z).length) * Math.round(z * 1.3) + 8; } return n; }));
+    size = [27, 25, 23, 21].find((z) => need(z) <= h - 62) || size;
+  }
+  const lh = Math.round(size * 1.3);
   ctx.fillStyle = 'rgba(236,220,186,0.97)'; rrect(x, y, w, h, 12); ctx.fill();
   ctx.strokeStyle = '#7a5a2a'; ctx.lineWidth = 2; rrect(x + 5, y + 5, w - 10, h - 10, 8); ctx.stroke();
   text(tr('Bạn', "You"), x + w * 0.25, y + 24, size + 4, '#1f4a2a', 'center', 'bold');
@@ -3459,17 +3478,17 @@ function drawRecord(x, y, w, h, upto, size) {
 }
 function drawTurnRecord() {
   const S = state, G = S.G;
-  if (G.phase === 'reveal') { drawRecord(290, 470, 650, 242, S.ri, 14); return; }
+  if (G.phase === 'reveal') { drawRecord(290, 470, 650, 242, S.ri, 14); cover(290, 470, 650, 242, 'record'); return; }
   // summary: in the middle of the screen, with the way on
   ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, W, H);
   const w = 960, h = 540, x = (W - w) / 2, y = 64;
   text(tr(`Lượt ${S.turnPlayed} đã xong`, `Turn ${S.turnPlayed} is over`), W / 2, 38, 28, '#f0d9a8', 'center', 'bold');
-  drawRecord(x, y, w, h, S.reveal.length - 1, 19);
+  drawRecord(x, y, w, h, S.reveal.length - 1, 19, PHONE);
   if (G.phase === 'summary') button('next', tr('Sang lượt mới (Enter)', "Next turn (Enter)"), W / 2 - 160, y + h + 14, 320, 58, finishTurn, { size: 23 });
 }
 function drawEffectBanner(e) {
   if (PHONE) { // bigger on a phone, two lines of words allowed
-    const bw = 820, bx = MID - bw / 2, lines = wrapLines(e.txt, bw - 40, 25), bh = 52 + lines.length * 30, by = 276 - bh / 2;
+    const bw = 820, bx = MID - bw / 2, lines = wrapLines(e.txt, bw - 40, 25), bh = 52 + lines.length * 30, by = 276 - bh / 2; cover(bx, by, bw, bh, 'banner');
     ctx.fillStyle = e.kind === 'backlash' ? 'rgba(120,20,15,0.96)' : 'rgba(30,16,10,0.95)'; rrect(bx, by, bw, bh, 10); ctx.fill();
     ctx.strokeStyle = e.s === 0 ? '#ffd37a' : '#ff7a5a'; ctx.lineWidth = 3; rrect(bx, by, bw, bh, 10); ctx.stroke();
     const t = tr(`${e.s === 0 ? 'Bạn' : 'Đối thủ'} · ${e.title}`, `${e.s === 0 ? 'You' : 'Opponent'} · ${e.title}`);
@@ -3477,7 +3496,7 @@ function drawEffectBanner(e) {
     lines.slice(0, 2).forEach((l, i) => text(l, MID, by + 62 + i * 30, 25, '#f0dcc0', 'center'));
     return;
   }
-  const y = 249, h = 54;
+  const y = 249, h = 54; cover(300, y, 630, h, 'banner');
   ctx.fillStyle = e.kind === 'backlash' ? 'rgba(120,20,15,0.95)' : 'rgba(30,16,10,0.93)';
   rrect(300, y, 630, h, 8); ctx.fill();
   ctx.strokeStyle = e.s === 0 ? '#ffd37a' : '#ff7a5a'; ctx.lineWidth = 2; rrect(300, y, 630, h, 8); ctx.stroke();
@@ -4072,7 +4091,20 @@ function tick() {
   ALPHA = acc / STEP;
   drawFrame();
 }
-function drawFrame() { scenes[scene].draw(); sweepInputs(); }
+// Information panels (the guide, the reveal banner) say where they were drawn. In test runs (?check=1)
+// every frame then lists any button they cover, because a player cannot press what they cannot see.
+const CHECK = params.get('check') === '1';
+function cover(x, y, w, h, what) { if (CHECK) ui.covers.push({ x, y, w, h, what, n: ui.buttons.length, arr: ui.buttons }); }
+function checkCovers() {
+  for (const c of ui.covers) {
+    if (c.arr !== ui.buttons) continue; // the buttons were drawn again after this panel, on top of it
+    for (let i = 0; i < c.n; i++) {
+      const b = ui.buttons[i], cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+      if (cx > c.x && cx < c.x + c.w && cy > c.y && cy < c.y + c.h) (window.__covered = window.__covered || []).push({ scene, what: c.what, button: b.id || '?', phase: state && state.G && state.G.phase, tut: state && state.tut && state.tut.i });
+    }
+  }
+}
+function drawFrame() { if (CHECK) ui.covers = []; scenes[scene].draw(); if (CHECK) checkCovers(); sweepInputs(); }
 function frame() { tick(); requestAnimationFrame(frame); }
 function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
 
