@@ -82,7 +82,15 @@ const events = [];
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 let VIEW = { s: 1, ox: 0, oy: 0 };
+// Phone mode: a small touch screen gets larger type and its own layouts; computers and tablets are unchanged.
+// ?phone=1 / ?phone=0 forces it either way.
+let PHONE = false;
+function checkPhone() {
+  const f = params.get('phone');
+  PHONE = f ? f === '1' : (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 520);
+}
 function fit() {
+  checkPhone();
   const k = Math.min(innerWidth / W, innerHeight / H);
   const s = PIXEL ? Math.max(1, Math.floor(k)) : k;
   const r = PIXEL ? 1 : s * (devicePixelRatio || 1);
@@ -94,6 +102,19 @@ function fit() {
   VIEW = { s, r };
 }
 addEventListener('resize', fit); fit();
+// Phone mode: draws a panel larger around the middle of the screen and moves its buttons to match.
+// Returns the zoom used, so a panel can turn touch points back into its own coordinates.
+function phoneZoom(w, h, fn, max = 1.45) {
+  const z = PHONE ? Math.min(max, (W - 16) / w, (H - 12) / h) : 1;
+  if (z <= 1.001) { fn(); return 1; }
+  const arr0 = ui.buttons, n0 = arr0.length;
+  ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-W / 2, -H / 2);
+  fn();
+  ctx.restore();
+  for (let i = ui.buttons === arr0 ? n0 : 0; i < ui.buttons.length; i++) { const b = ui.buttons[i]; b.x = W / 2 + (b.x - W / 2) * z; b.y = H / 2 + (b.y - H / 2) * z; b.w *= z; b.h *= z; }
+  return z;
+}
+const unzoom = (z, x, y) => ({ x: W / 2 + (x - W / 2) / z, y: H / 2 + (y - H / 2) / z });
 function clear(c) { ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); }
 function font(size, style = '') { ctx.font = `${style} ${size}px ${FONT}`; }
 // The largest size up to max at which s fits in w (never below 12).
@@ -326,7 +347,9 @@ function drawNetHud() {
 
 // ---- The online room: a name, then find a match, open a room or join one ----------------------
 const domInputs = {};
+let DOMZ = null; // a phone panel drawn larger moves its text boxes with it
 function domInput(key, x, y, w, h, o = {}) { // a real text box laid over the canvas, where the canvas says
+  if (DOMZ) { x = DOMZ.ax + (x - DOMZ.ax) * DOMZ.z; y = DOMZ.ay + (y - DOMZ.ay) * DOMZ.z; w *= DOMZ.z; h *= DOMZ.z; }
   let el = domInputs[key];
   if (!el) {
     el = document.createElement('input'); el.type = 'text'; el.maxLength = o.max || 20; el.placeholder = o.placeholder || ''; el.value = o.value || '';
@@ -373,6 +396,9 @@ function drawOnlineScreen() {
     ctx.rotate(-t * 0.3); for (const o of [-Math.PI / 2, Math.PI / 2]) { ctx.beginPath(); for (let i = 0; i < 4; i++) { const a = o + i * 2 * Math.PI / 3; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 34, Math.sin(a) * 34); } ctx.stroke(); }
     ctx.restore();
   }
+  // on a phone the whole left column is drawn larger, its buttons and text boxes moved to match
+  const OZ = PHONE ? 1.3 : 1, OAX = 90, OAY = 487, ob0 = ui.buttons.length;
+  if (OZ > 1) { ctx.save(); ctx.translate(OAX, OAY); ctx.scale(OZ, OZ); ctx.translate(-OAX, -OAY); DOMZ = { z: OZ, ax: OAX, ay: OAY }; }
   spaced(tr('TRỰC TUYẾN  ·  1 ĐẤU 1', "ONLINE  ·  ONE ON ONE"), X, 128, 15, '#e0766a', 0.35);
   if (sc === 'menu') {
     text(tr('Chơi trực tuyến', "Play online"), X - 3, 186, 56, BONE, 'left');
@@ -412,6 +438,7 @@ function drawOnlineScreen() {
     }
     quietBtn('cancel', sc === 'error' ? tr('‹  Quay lại', "‹  Back") : tr('Hủy (Esc)', "Cancel (Esc)"), X, by, 180, 42, () => { netSend({ t: 'cancel' }); NET.screen = 'menu'; NET.copied = false; NET.copyFail = false; NET.errTitle = ''; }, { size: 17 });
   }
+  if (OZ > 1) { ctx.restore(); DOMZ = null; for (let i = ob0; i < ui.buttons.length; i++) { const b = ui.buttons[i]; b.x = OAX + (b.x - OAX) * OZ; b.y = OAY + (b.y - OAY) * OZ; b.w *= OZ; b.h *= OZ; } }
   drawSpeaker(1252, 28, muted);
 }
 
@@ -1486,7 +1513,7 @@ function drawCard(card, x, y, w, o = {}) {
     drawItemIcon(card.id, 60, 92, 34);
   }
   if (o.dim) { ctx.fillStyle = 'rgba(15,8,4,0.55)'; rrect(0, 0, 120, 168, 9); ctx.fill(); }
-  if (o.badge) { ctx.fillStyle = 'rgba(20,12,30,0.9)'; rrect(8, 126, 104, 28, 6); ctx.fill(); text(o.badge, 60, 140.5, 16, '#e4d8ff', 'center', 'bold'); }
+  if (o.badge) { ctx.fillStyle = 'rgba(20,12,30,0.9)'; rrect(8, 126, 104, 28, 6); ctx.fill(); text(o.badge, 60, 140.5, fitSize(o.badge, 96, 16, 'bold'), '#e4d8ff', 'center', 'bold'); }
   if (o.highlight) { ctx.strokeStyle = o.highlight; ctx.lineWidth = 4; rrect(-3, -3, 126, 174, 11); ctx.stroke(); }
   ctx.restore();
 }
@@ -2070,6 +2097,12 @@ function updatePicker(dt) {
 }
 function drawPicker() {
   const S = state, sub = pickSubject(); if (!sub || S.G.phase !== 'plan') return;
+  if (PHONE && !drawPicker.inner) {
+    drawPicker.inner = true; let z = 1;
+    try { z = phoneZoom(720, (S.pickH || 500) + 24, drawPicker, 1.4); } finally { drawPicker.inner = false; }
+    const r = S.pickRect; if (r && z > 1) S.pickRect = { x: W / 2 + (r.x - W / 2) * z, y: H / 2 + (r.y - H / 2) * z, w: r.w * z, h: r.h * z };
+    return;
+  }
   const nOp = Math.max(1, slotsOf(S.G.p[1])), rw = 430, pad = 16;
   // rows: name, words, and for an aimed ability the enemy slot to aim at
   const rows = sub.abil.map((a, i) => { const lines = wrapLines(a.d, rw - 56, 18); const aim = TARGETED.has(a.fx) && sub.sel === i; return { a, i, lines, aim, h: 38 + lines.length * 23 + (aim ? 46 : 0) + 10 }; });
@@ -2080,7 +2113,7 @@ function drawPicker() {
   ctx.fillStyle = 'rgba(24,13,8,0.98)'; rrect(x, y, w, h, 16); ctx.fill();
   ctx.strokeStyle = sub.sp ? SPIRITS[spOf(sub.card)].c : '#c9a24a'; ctx.lineWidth = 2.5; rrect(x, y, w, h, 16); ctx.stroke();
   text(sub.sp ? tr(`Chiêu của ${cardName(sub.card)}`, `${cardName(sub.card)}'s abilities`) : tr(`Chọn chiêu cho ${cardName(sub.card)}`, `Choose an ability for ${cardName(sub.card)}`), x + w / 2, y + 30, 26, '#f0d9a8', 'center', 'bold');
-  text(sub.sp ? tr('Tinh linh dùng một chiêu mỗi lượt, cùng lúc với quỷ', "A familiar uses one ability each turn, alongside the demons") : tr('Bấm một chiêu để chọn · phím 1–3', "Click an ability to choose it · keys 1–3"), x + w / 2, y + 58, 16, '#bfa880', 'center', 'italic');
+  text(sub.sp ? tr('Tinh linh dùng một chiêu mỗi lượt, cùng lúc với quỷ', "A familiar uses one ability each turn, alongside the demons") : (PHONE ? tr('Chạm một chiêu để chọn', "Tap an ability to choose it") : tr('Bấm một chiêu để chọn · phím 1–3', "Click an ability to choose it · keys 1–3")), x + w / 2, y + 58, 16, '#bfa880', 'center', 'italic');
   const cw = 200, cx = x + 26, cy = y + 86;
   if (sub.sp) drawSpiritCard({ id: spOf(sub.card), left: tune.spiritTurns }, cx, cy, cw, S.t); else drawCard(sub.card, cx, cy, cw, { ability: sub.sel });
   let ry = y + 86; const rx = x + w - rw - 24;
@@ -2110,7 +2143,7 @@ function drawPicker() {
   if (sub.back) { button('pback', tr('Rút về tay', "Take back"), x + 26, fy, 200, 44, () => { sub.back(); state.pick = null; }, { size: 18 }); ui.buttons[ui.buttons.length - 1].modal = true; }
   button('pok', tr('Xong (Enter)', 'Done (Enter)'), x + w - 224, fy, 200, 44, () => { state.pick = null; }, { size: 18 }); ui.buttons[ui.buttons.length - 1].modal = true;
   ctx.restore();
-  S.pickRect = { x, y, w, h };
+  S.pickRect = { x, y, w, h }; S.pickH = h;
 }
 
 // ==== Familiars on the table: each element breathes its own light ============================
@@ -2493,6 +2526,7 @@ const TALES = {
 // ==== The title and the end of a match: the grimoire's own pages ===============================
 // A plaque of dark leather in a gold frame, corners pinned with small diamonds.
 function plaque(id, label, x, y, w, h, fn, o = {}) {
+  label = noKeys(label);
   const hov = mouse.x >= x && mouse.x <= x + w && mouse.y >= y && mouse.y <= y + h, on = !!o.active;
   ctx.save();
   if (hov || on) { ctx.shadowColor = on ? '#ffb040' : '#c9a24a'; ctx.shadowBlur = on ? 26 : 16; }
@@ -2601,6 +2635,7 @@ function drawShowcard(t, cx, cy, w) {
 }
 // A plain button: a thin bone frame, or deep red when it is the main way forward.
 function quietBtn(id, label, x, y, w, h, fn, o = {}) {
+  label = noKeys(label);
   const hov = mouse.x >= x && mouse.x <= x + w && mouse.y >= y && mouse.y <= y + h;
   ctx.save();
   if (o.primary) { ctx.fillStyle = hov ? '#7a201a' : BLOOD_DEEP; ctx.fillRect(x, y, w, h); ctx.strokeStyle = hov ? '#d0574d' : BLOOD; }
@@ -2620,7 +2655,7 @@ function menuRow(i, num, label, key, fn, x, y, w) {
   }
   spaced(num, x, y + 1, 16, on ? '#d0574d' : BONE_FAINT, 0.15);
   text(label, x + 48, y, 30, on ? BONE : 'rgba(236,227,210,0.86)', 'left', on ? 'bold' : '');
-  if (key) text(key, x + w - 8, y + 1, 16, on ? BONE_DIM : 'rgba(236,227,210,0.45)', 'right', 'italic');
+  if (key && !PHONE) text(key, x + w - 8, y + 1, 16, on ? BONE_DIM : 'rgba(236,227,210,0.45)', 'right', 'italic');
   ui.buttons.push({ id: 'm' + i, x: x - 24, y: top, w: w + 24, h, fn });
 }
 const TITLE_MENU = [
@@ -2641,8 +2676,27 @@ const GOETIA_ORDER = ['bael', 'agares', 'vassago', 'samigina', 'marbas', 'valefo
   'murmur', 'orobas', 'gremory', 'ose', 'amy', 'orias', 'vapula', 'zagan', 'volac', 'andras', 'haures', 'andrealphus', 'cimejes', 'amdusias',
   'belial', 'decarabia', 'seere', 'dantalion', 'andromalius'];
 const grim = { sel: 0 };
-function openGrimoire() { scene = 'grimoire'; SFX.view(); }
+function openGrimoire() { scene = 'grimoire'; grim.view = null; SFX.view(); }
+function drawGrimoirePhone() {
+  const t = state.t;
+  ui.buttons = []; ui.cards = [];
+  drawMenuBackdrop(t, W / 2, 400, 300, 0.16);
+  spaced(tr('SÁCH GRIMOIRE  ·  ARS GOETIA', "THE GRIMOIRE  ·  ARS GOETIA"), 46, 40, 20, '#e0766a', 0.3);
+  text(tr('72 linh hồn của Solomon', "The 72 spirits of Solomon"), 44, 84, 44, BONE, 'left');
+  const tw = 99, th = 92, gx = (W - tw * 12) / 2, gy = 124;
+  GOETIA_ORDER.forEach((id, i) => {
+    const x = gx + (i % 12) * tw, y = gy + Math.floor(i / 12) * th, on = grim.sel === i, def = D[id];
+    if (on) { ctx.fillStyle = 'rgba(168,50,42,0.3)'; ctx.fillRect(x + 3, y + 3, tw - 6, th - 6); ctx.strokeStyle = '#d0574d'; ctx.lineWidth = 2; ctx.strokeRect(x + 3.5, y + 3.5, tw - 7, th - 7); }
+    drawSigil(id, x + tw / 2, y + th / 2 - 9, 29, def.tier === 3 ? '#e8c37a' : on ? BONE : 'rgba(236,227,210,0.78)');
+    text(String(i + 1), x + tw / 2, y + th - 12, 17, BONE_DIM, 'center');
+    ui.buttons.push({ id: 'g' + i, x, y, w: tw, h: th, quiet: true, fn: () => { grim.sel = i; grim.view = { card: { uid: 980, id }, info: {}, grim: true }; SFX.view(); } });
+  });
+  text(tr('Chạm một ấn để mở trang của nó. Ấn vàng là các vị Vua.', "Tap a seal to open its page. Gold seals are the Kings."), 46, H - 28, 21, 'rgba(236,227,210,0.6)', 'left', 'italic');
+  quietBtn('back', tr('‹  Quay lại', "‹  Back"), W - 236, 20, 200, 60, () => { scene = 'title'; }, { size: 24 });
+  if (grim.view) drawViewerPhone(grim.view, () => { grim.view = null; });
+}
 function drawGrimoire() {
+  if (PHONE) { drawGrimoirePhone(); return; }
   const t = state.t, X = 70;
   ui.buttons = []; ui.cards = [];
   drawMenuBackdrop(t, 960, 380, 300, 0.22);
@@ -2739,7 +2793,8 @@ function drawTutorial() {
   if (G.phase === 'summary' && !st.low) return;
   for (const r of [st.at, st.at2]) if (r) tutFrame(r, S.t);
   // the panel: beside what it points at, never on top of it
-  const pw = st.side ? 260 : 440, lines = wrapLines(st.say, pw - 40, 18), ph = 64 + lines.length * 25 + (st.wait ? 30 : 48);
+  const K = PHONE ? 1.4 : 1; // larger panel and type on a phone
+  const say = phoneWords(st.say), pw = (st.side ? 260 : 440) * K, lines = wrapLines(say, pw - 40, 18 * K), LH = 25 * K, ph = (64 + (st.wait ? 30 : 48)) * K + lines.length * LH;
   let px, py;
   if (st.pos) { [px, py] = st.pos; }
   else if (st.side) { px = 12; py = 150; }
@@ -2750,12 +2805,12 @@ function drawTutorial() {
   py = Math.max(12, Math.min(H - ph - 12, py));
   ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 24; ctx.fillStyle = 'rgba(14,12,15,0.96)'; ctx.fillRect(px, py, pw, ph); ctx.restore();
   ctx.strokeStyle = 'rgba(224,118,106,0.85)'; ctx.lineWidth = 1; ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1); ctx.fillStyle = BLOOD; ctx.fillRect(px, py, 3, ph);
-  spaced(tr(`HƯỚNG DẪN  ·  ${T.i + 1} / ${TUT.length}`, `TUTORIAL  ·  ${T.i + 1} / ${TUT.length}`), px + 20, py + 24, 12, '#e0766a', 0.3);
-  lines.forEach((l, k) => text(l, px + 20, py + 54 + k * 25, 18, BONE, 'left'));
-  const by = py + 54 + lines.length * 25;
-  if (st.wait) { if (st.hint) text('▸ ' + st.hint, px + 20, by + 6, 15, '#e0766a', 'left', 'italic'); }
-  else quietBtn('tutNext', st.last ? tr('Bắt đầu (Enter)', "Begin (Enter)") : tr('Tiếp (Enter)', "Next (Enter)"), px + pw - 170, by - 4, 150, 38, tutNext, { primary: true, size: 17 });
-  if (!st.last) { const bx = st.wait ? px + pw - 120 : px + 20; text(tr('Bỏ hướng dẫn', "Skip tutorial"), bx + 50, by + (st.wait ? 26 : 15), 14, 'rgba(236,227,210,0.5)', 'center', 'italic'); ui.buttons.push({ id: 'tutSkip', x: bx, y: by + (st.wait ? 14 : 2), w: 100, h: 26, fn: () => tutEnd(false) }); }
+  spaced(tr(`HƯỚNG DẪN  ·  ${T.i + 1} / ${TUT.length}`, `TUTORIAL  ·  ${T.i + 1} / ${TUT.length}`), px + 20, py + 24 * K, 12 * K, '#e0766a', 0.3);
+  lines.forEach((l, k) => text(l, px + 20, py + 54 * K + k * LH, 18 * K, BONE, 'left'));
+  const by = py + 54 * K + lines.length * LH;
+  if (st.wait) { if (st.hint) text('▸ ' + phoneWords(st.hint), px + 20, by + 6 * K, 15 * K, '#e0766a', 'left', 'italic'); }
+  else quietBtn('tutNext', st.last ? tr('Bắt đầu (Enter)', "Begin (Enter)") : tr('Tiếp (Enter)', "Next (Enter)"), px + pw - 170 * K, by - 4, 150 * K, 38 * K, tutNext, { primary: true, size: 17 * K });
+  if (!st.last) { const bx = st.wait ? px + pw - 120 * K : px + 20; text(tr('Bỏ hướng dẫn', "Skip tutorial"), bx + 50 * K, by + (st.wait ? 26 : 15) * K, 14 * K, 'rgba(236,227,210,0.5)', 'center', 'italic'); ui.buttons.push({ id: 'tutSkip', x: bx, y: by + (st.wait ? 14 : 2) * K, w: 100 * K, h: 26 * K, fn: () => tutEnd(false) }); }
 }
 function drawTitleScreen() {
   const t = state.t, fadeIn = Math.min(1, t / 1.2), X = 110;
@@ -2774,20 +2829,20 @@ function drawTitleScreen() {
   menuRow(0, ...TITLE_MENU[0], X, 368, w);
   let dx = X + 48;
   DIFF.forEach((d, i) => {
-    const on = titleDiff === i; font(20, on ? 'bold' : ''); const tw = ctx.measureText(d).width;
-    text(d, dx, 408, 20, on ? BONE : 'rgba(236,227,210,0.72)', 'left', on ? 'bold' : '');
-    if (on) { ctx.fillStyle = BLOOD; ctx.fillRect(dx, 420, tw, 2); }
-    ui.buttons.push({ id: 'd' + i, x: dx - 8, y: 392, w: tw + 16, h: 34, fn: () => { titleDiff = i; titleSel = 0; } });
-    dx += tw + 26;
+    const on = titleDiff === i, fz = PHONE ? 27 : 20; font(fz, on ? 'bold' : ''); const tw = ctx.measureText(d).width;
+    text(d, dx, 408, fz, on ? BONE : 'rgba(236,227,210,0.72)', 'left', on ? 'bold' : '');
+    if (on) { ctx.fillStyle = BLOOD; ctx.fillRect(dx, 408 + fz * 0.6, tw, 2); }
+    ui.buttons.push({ id: 'd' + i, x: dx - 10, y: PHONE ? 386 : 392, w: tw + 20, h: PHONE ? 44 : 34, fn: () => { titleDiff = i; titleSel = 0; } });
+    dx += tw + (PHONE ? 30 : 26);
   });
   for (let i = 1; i < TITLE_MENU.length; i++) menuRow(i, ...TITLE_MENU[i], X, 416 + i * 46, w);
   // how to play, quietly at the foot
-  text(CONTROLS[2], X, 700, 14, 'rgba(236,227,210,0.55)', 'left');
+  if (!PHONE) text(CONTROLS[2], X, 700, 14, 'rgba(236,227,210,0.55)', 'left');
   ctx.restore();
   menuMouse = { x: mouse.x, y: mouse.y };
   // a way to the itch.io page, except when the game is already being played there
   if (!window.HOTF_SERVER && !/itch\.(io|zone)$/.test(location.hostname)) quietBtn('itch', tr('Trang itch.io ↗', 'itch.io page ↗'), 870, 12, 156, 34, () => window.open('https://alexandervandorthetoilet.itch.io/hours-of-the-fallen', '_blank', 'noopener'), { size: 15 });
-  quietBtn('full', document.fullscreenElement ? tr('Thu nhỏ (F)', "Exit fullscreen (F)") : tr('Toàn màn hình (F)', "Fullscreen (F)"), 1036, 12, 180, 34, goFullscreen, { size: 15 });
+  if (CAN_FULLSCREEN) quietBtn('full', document.fullscreenElement ? tr('Thu nhỏ (F)', "Exit fullscreen (F)") : tr('Toàn màn hình (F)', "Fullscreen (F)"), 1036, 12, 180, 34, goFullscreen, { size: PHONE ? 20 : 15 });
   drawSpeaker(1252, 28, muted);
   if (settings.open) drawSettings();
   if (rules.open) drawRules();
@@ -2921,12 +2976,15 @@ function drawEndScreen(kind) {
     [tr('Sát thương gây ra', "Damage dealt"), String(st.dealt || 0)], [tr('Sát thương phải chịu', "Damage taken"), String(st.taken || 0)], [tr('Quỷ đã gọi', "Demons summoned"), String(st.summoned || 0)],
     [tr('Vua giáng lâm', "Kings arrived"), String(st.kings || 0)], [tr('Tinh linh hiện thân', "Familiars appeared"), String(st.spirits || 0)], [tr('Ấn Solomon đã dùng', "Seals used"), String(st.seals || 0)], [tr('Bị phản chủ', "Backlashes suffered"), String(st.backlash || 0)]];
   const pw = 560, ph = 34 + Math.ceil(rows.length / 2) * 34, px = W / 2 - pw / 2, py = fy + 62;
+  const EZ = PHONE ? Math.min(1.3, (H - 14 - py) / (ph + 90)) : 1; // the record and buttons larger on a phone
+  if (EZ > 1) { ctx.save(); ctx.translate(W / 2, py); ctx.scale(EZ, EZ); ctx.translate(-W / 2, -py); }
   ctx.fillStyle = 'rgba(236,220,186,0.96)'; rrect(px, py, pw, ph, 10); ctx.fill(); ctx.strokeStyle = win ? '#7a5a2a' : '#6a2a1a'; ctx.lineWidth = 2; rrect(px + 5, py + 5, pw - 10, ph - 10, 7); ctx.stroke();
   rows.forEach(([a, b], i) => { const cx = px + 30 + (i % 2) * (pw / 2), yy = py + 30 + Math.floor(i / 2) * 34; text(a, cx, yy, 16, '#5a3a1a', 'left'); text(b, cx + pw / 2 - 60, yy, 18, '#2b1a0e', 'right', 'bold'); });
   ui.buttons = [];
   plaque('again', NET.on ? (NET.rematch === 'waiting' ? tr('Chờ đối thủ…', "Waiting for opponent…") : NET.rematch === 'gone' ? tr('Đối thủ đã rời đi', "Your opponent has left") : tr('Đấu lại (Enter)', "Rematch (Enter)")) : tr('Đấu lại (Enter)', "Rematch (Enter)"), W / 2 - 270, py + ph + 24, 250, 56, endAgain, { size: 21, active: NET.rematch !== 'gone' });
   plaque('menu', tr('Màn hình chính (Esc)', "Main screen (Esc)"), W / 2 + 20, py + ph + 24, 250, 56, endToTitle, { size: 20 });
   if (NET.on && NET.rematch === 'opwants') text(tr(`${NET.opName} muốn đấu lại!`, `${NET.opName} wants a rematch!`), W / 2, py + ph + 100, 18, '#9fe08a', 'center', 'bold');
+  if (EZ > 1) { ctx.restore(); for (const b of ui.buttons) { b.x = W / 2 + (b.x - W / 2) * EZ; b.y = py + (b.y - py) * EZ; b.w *= EZ; b.h *= EZ; } }
   ctx.restore();
   if (win) endConfetti(t);
   endShouts(kind, t);
@@ -3113,7 +3171,19 @@ function endGame() {
 }
 
 // ---- UI helpers: buttons and hover targets registered while drawing -----------------------
+// On a phone there is no keyboard: '(Enter)', '(Esc)', '(F)' and the like come off the labels.
+const noKeys = (s) => (PHONE ? String(s).replace(/\s*\((Enter|Esc|Space|[A-Z])\)\s*$/, '') : s);
+// On a phone the guide and the rules speak of taps and long presses, not of the mouse and the keyboard.
+const PHONE_WORDS = [
+  [/\s*(Keys|Phím):[^.]*\./g, ''], [/\s*·\s*(keys|phím) 1–3/g, ''], [/\s*\((key|phím) [A-Z]\)/g, ''], [/\s*\((Enter|Esc)\)/g, ''],
+  [/right-click \(or long-press\)/g, 'long-press'], [/[Hh]old or right-click/g, (m) => (m[0] === 'H' ? 'Long-press' : 'long-press')], [/Right-click or long-press/g, 'Long-press'], [/right-click/g, 'long-press'],
+  [/chuột phải \(hoặc giữ lâu\)/g, 'giữ lâu'], [/Giữ lâu hoặc chuột phải/g, 'Giữ lâu'], [/Chuột phải hoặc giữ lâu/g, 'Giữ lâu'], [/chuột phải/g, 'giữ lâu'],
+  [/Bấm phím hoặc chạm/g, 'Chạm'], [/Click/g, 'Tap'], [/click/g, 'tap'], [/Bấm/g, 'Chạm'], [/bấm/g, 'chạm'],
+];
+const phoneWords = (s) => (PHONE && s ? PHONE_WORDS.reduce((t, [a, b]) => t.replace(a, b), String(s)) : s);
+const CAN_FULLSCREEN = typeof document !== 'undefined' && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
 function button(id, label, x, y, w, h, fn, o = {}) {
+  label = noKeys(label);
   const hov = mouse.x >= x && mouse.x <= x + w && mouse.y >= y && mouse.y <= y + h;
   const on = !o.disabled;
   ctx.fillStyle = !on ? 'rgba(60,40,28,0.6)' : o.active ? '#8a2a1e' : hov ? '#6e3a22' : '#4a2a18';
@@ -3298,9 +3368,10 @@ function drawBoard() {
   if (cur) drawEffectBanner(cur);
   drawLoud();
   for (const f of S.flash) text(f.txt, f.x, f.y - (1 - f.life) * 30, 22, f.c, 'center', 'bold');
-  button('exit', NET.on ? tr('Đầu hàng', "Surrender") : tr('Thoát (Esc)', "Exit (Esc)"), 1100, 4, 124, 32, () => { S.exitAsk = true; }, { size: 16 });
+  if (PHONE) button('exit', NET.on ? tr('Đầu hàng', "Surrender") : tr('Thoát', "Exit"), 1060, 2, 166, 66, () => { S.exitAsk = true; }, { size: 25 });
+  else button('exit', NET.on ? tr('Đầu hàng', "Surrender") : tr('Thoát (Esc)', "Exit (Esc)"), 1100, 4, 124, 32, () => { S.exitAsk = true; }, { size: 16 });
   if (NET.on && (scene === 'play')) drawNetHud();
-  button('full', document.fullscreenElement ? tr('Thu nhỏ', "Exit fullscreen") : tr('Toàn màn hình', "Fullscreen"), 966, 4, 126, 32, goFullscreen, { size: 15 });
+  if (CAN_FULLSCREEN && !PHONE) button('full', document.fullscreenElement ? tr('Thu nhỏ', "Exit fullscreen") : tr('Toàn màn hình', "Fullscreen"), 966, 4, 126, 32, goFullscreen, { size: 15 });
   drawSpeaker(1252, 18, muted);
 }
 function quakeOff(uid) { const q = state.fx && state.fx.find(f => f.k === 'quake' && f.uid === uid); return q ? Math.sin(q.t * 70) * 8 * (1 - q.t / q.dur) : 0; }
@@ -3395,6 +3466,15 @@ function drawTurnRecord() {
   if (G.phase === 'summary') button('next', tr('Sang lượt mới (Enter)', "Next turn (Enter)"), W / 2 - 160, y + h + 14, 320, 58, finishTurn, { size: 23 });
 }
 function drawEffectBanner(e) {
+  if (PHONE) { // bigger on a phone, two lines of words allowed
+    const bw = 820, bx = MID - bw / 2, lines = wrapLines(e.txt, bw - 40, 25), bh = 52 + lines.length * 30, by = 276 - bh / 2;
+    ctx.fillStyle = e.kind === 'backlash' ? 'rgba(120,20,15,0.96)' : 'rgba(30,16,10,0.95)'; rrect(bx, by, bw, bh, 10); ctx.fill();
+    ctx.strokeStyle = e.s === 0 ? '#ffd37a' : '#ff7a5a'; ctx.lineWidth = 3; rrect(bx, by, bw, bh, 10); ctx.stroke();
+    const t = tr(`${e.s === 0 ? 'Bạn' : 'Đối thủ'} · ${e.title}`, `${e.s === 0 ? 'You' : 'Opponent'} · ${e.title}`);
+    text(t, MID, by + 26, fitSize(t, bw - 40, 29, 'bold'), '#ffe8b8', 'center', 'bold');
+    lines.slice(0, 2).forEach((l, i) => text(l, MID, by + 62 + i * 30, 25, '#f0dcc0', 'center'));
+    return;
+  }
   const y = 249, h = 54;
   ctx.fillStyle = e.kind === 'backlash' ? 'rgba(120,20,15,0.95)' : 'rgba(30,16,10,0.93)';
   rrect(300, y, 630, h, 8); ctx.fill();
@@ -3410,8 +3490,101 @@ function openView(p) {
     state.view = { card, info: c.info || {} }; SFX.view();
   }
 }
+// The viewer on a phone: the card large on the left, big type on the right, the tale on its own page.
+// Each block is [kind, text, extra]; the type steps down only as far as needed to fit the page.
+function phoneColumn(blocks, x, y, w, maxH) {
+  const SETS = [[32, 27, 35], [30, 25, 33], [28, 24, 31], [26, 22, 29], [24, 21, 27]];
+  const measure = ([hz, pz, lh]) => blocks.reduce((n, b) => n + (b[0] === 'h' ? hz + 18 : b[0] === 'gap' ? 12 : b[0] === 'ab' ? pz + 10 + wrapLines(b[2], w - 18, pz).length * lh + 12 : b[0] === 'tale' ? wrapLines(b[1], w, pz + 2, 'italic').length * (lh + 4) : wrapLines(b[1], w - (b[0] === 'cond' ? 34 : 0), pz).length * lh + 6), 0);
+  const [hz, pz, lh] = SETS.find((z) => measure(z) <= maxH) || SETS[SETS.length - 1];
+  let ty = y + hz / 2;
+  for (const b of blocks) {
+    if (b[0] === 'h') { text(b[1], x, ty, hz, '#f0d9a8', 'left', 'bold'); ty += hz + 18; }
+    else if (b[0] === 'gap') ty += 12;
+    else if (b[0] === 'ab') {
+      const lines = wrapLines(b[2], w - 18, pz);
+      if (b[3]) { ctx.fillStyle = 'rgba(110,26,20,0.6)'; rrect(x - 12, ty - pz * 0.8, w + 24, pz + 16 + lines.length * lh, 10); ctx.fill(); }
+      text(b[1], x, ty, pz + 2, b[3] ? '#ffd37a' : '#e6c98a', 'left', 'bold'); ty += pz + 10;
+      ty += wrapText(b[2], x + 18, ty, w - 18, pz, '#ecdcbc', lh) + 12;
+    } else if (b[0] === 'cond') { drawCheck(x + 10, ty, b[2]); ty += wrapText(b[1], x + 34, ty, w - 34, pz, '#ecdcbc', lh) + 6; }
+    else if (b[0] === 'tale') ty += wrapText(b[1], x, ty, w, pz + 2, '#e2d2b2', lh + 4, 'left', 'italic');
+    else ty += wrapText(b[1], x, ty, w, pz, b[2] || '#ecdcbc', lh) + 6;
+  }
+}
+function drawViewerPhone(v = state.view, close = () => { state.view = null; }) {
+  const S = state, c = v.card, G = S.G;
+  ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(0, 0, W, H);
+  const x = 16, y = 12, w = W - 32, h = H - 24;
+  ctx.fillStyle = 'rgba(22,12,8,0.985)'; rrect(x, y, w, h, 18); ctx.fill();
+  ctx.strokeStyle = '#c9a24a'; ctx.lineWidth = 3; rrect(x, y, w, h, 18); ctx.stroke();
+  // left: the picture and its name
+  const LX = x + 36, LW = 340, cx = LX + LW / 2;
+  let ny = 0, sub = '';
+  const def = D[c.id];
+  if (c.status) { drawStatus(c.status, cx, 230, 110); ny = 400; }
+  else if (c.sealTok) { drawSolomonSeal(cx, 240, 140, G.p[c.side].sealCd > 0 ? 'rest' : 'ready', S.t, G.p[c.side].sealCd); ny = 430; }
+  else if (c.spirit) { drawSpiritAura(c.spirit.id, cx - 130, 40, 260, 364, S.t); drawSpiritCard(c.spirit, cx - 130, 40, 260, S.t); ny = 448; }
+  else { drawCard(c, cx - 150, 34, 300); ny = 34 + 420 + 40; }
+  const name = c.status ? { courage: tr('Dũng cảm', "Courage"), fear: tr('Sợ hãi', "Fear"), wound: tr('Vết thương', "Wound"), sick: tr('Bệnh', "Sickness") }[c.status]
+    : c.sealTok ? tr('Ấn Solomon', "Solomon's Seal") : c.spirit ? tr(`Tinh linh ${SPIRITS[c.spirit.id].name}`, `${SPIRITS[c.spirit.id].name} familiar`)
+    : def ? def.name : ITEMS[c.id].name;
+  text(name, cx, ny, fitSize(name, LW, 44, 'bold'), '#f0d9a8', 'center', 'bold');
+  if (def) sub = tr(`${def.rank} · Cấp ${ROMAN[def.tier]} · gọi được ${WINDOWS[def.win].t}`, `${def.rank} · Tier ${ROMAN[def.tier]} · summoned ${WINDOWS[def.win].t}`);
+  else if (c.spirit) { const Sp = SPIRITS[c.spirit.id]; sub = tr(`${RARE_NAME[Sp.rare]} · ${c.inHand ? `ở lại ${tune.spiritTurns} lượt rồi vỡ` : `còn ${c.spirit.left} lượt rồi vỡ`}`, `${RARE_NAME[Sp.rare]} · ${c.inHand ? `stays ${tune.spiritTurns} turns, then breaks` : `${c.spirit.left} turn${c.spirit.left > 1 ? 's' : ''} left`}`); }
+  else if (c.sealTok) sub = c.side === 0 ? tr('Của bạn', "Yours") : tr('Của đối thủ', "Your opponent's");
+  if (sub) wrapText(sub, cx, ny + 44, LW, 23, '#c9a87a', 29, 'center', 'italic');
+  ctx.strokeStyle = 'rgba(201,162,74,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 410, y + 30); ctx.lineTo(x + 410, y + h - 30); ctx.stroke();
+  // right: what it does (and, for a demon, its tale on a second page)
+  const RX = x + 448, RW = w - 448 - 110, RY = y + 40, RH = h - 120;
+  const tale = def && TALES[c.id];
+  const page = tale && v.page === 1 ? 1 : 0;
+  const B = [];
+  if (c.status) {
+    const ds = { courage: tr(`Mỗi đòn nhận vào giảm ${c.st.lv}.`, `Each blow taken is reduced by ${c.st.lv}.`), fear: tr(`Mỗi đòn đánh ra giảm ${c.st.lv}.`, `Each blow dealt is reduced by ${c.st.lv}.`), wound: tr('Mất 1 máu cuối mỗi lượt.', "Lose 1 HP at the end of each turn."), sick: tr('Hồi máu chỉ còn một nửa.', "Healing is halved.") }[c.status];
+    B.push(['p', ds], ['p', tr(`Còn ${c.st.left} lượt${c.st.wait ? ', có tác dụng từ lượt sau' : ''}.`, `${c.st.left} turn${c.st.left > 1 ? 's' : ''} left${c.st.wait ? ', takes effect next turn' : ''}.`), '#c9a87a']);
+  } else if (c.sealTok) {
+    const P = G.p[c.side];
+    B.push(['p', tr('Vua Solomon trói 72 quỷ bằng chiếc nhẫn ấn này. Mỗi bên luôn giữ một Ấn, không nằm trên tay.', "King Solomon bound the 72 demons with this seal ring. Each side always holds one Seal; it is not in the hand.")]);
+    B.push(['p', tr(`Khi xếp bài, chạm vào Ấn để trói một quỷ đang ở ngoài giờ của nó: lượt đó quỷ được gọi như đúng giờ. Các điều kiện khác vẫn phải đủ. Dùng xong, Ấn nghỉ ${tune.sealCooldown} lượt.`, `While laying cards, tap the Seal to bind a demon that is out of its hours: that turn it is summoned as if in them. Its other conditions still apply. Once used, the Seal rests ${tune.sealCooldown} turns.`)]);
+    B.push(['p', P.sealCd > 0 ? tr(`Đang nghỉ: còn ${P.sealCd} lượt.`, `Resting: ${P.sealCd} turn${P.sealCd > 1 ? 's' : ''} left.`) : tr('Sẵn sàng.', "Ready."), P.sealCd > 0 ? '#bfa880' : '#ffd37a']);
+  } else if (c.spirit) {
+    const Sp = SPIRITS[c.spirit.id];
+    B.push(['h', tr('Luôn có', "Always on")], ['p', Sp.d], ['gap'], ['h', tr('Chiêu (chọn 1 mỗi lượt)', "Abilities (choose 1 each turn)")]);
+    Sp.abil.forEach((a, i) => B.push(['ab', a.n, a.d, c.spirit.ab === i]));
+  } else if (!def) {
+    B.push(['p', ITEMS[c.id].d]);
+  } else if (page === 1) {
+    B.push(['tale', tale]);
+  } else {
+    const side = v.info.side === 1 ? 1 : 0;
+    const ally = G && side === 0 && G.phase === 'plan' ? S.slots.filter((q) => q && q !== c).map((q) => q.id) : undefined;
+    B.push(['h', tr('Chiêu thức', "Abilities")]);
+    def.abil.forEach((a, i) => B.push(['ab', a.n, a.d, v.info.ab === i]));
+    if (G && !v.grim) { // the Grimoire is read outside a match: no conditions to check against
+      B.push(['gap'], ['h', tr('Điều kiện triệu hồi', "Summoning conditions")]);
+      for (const cnd of condList(G, side, c.id, ally)) B.push(['cond', cnd.t, cnd.ok]);
+    }
+  }
+  phoneColumn(B, RX, RY, RW, RH);
+  // the close button, and the two page tabs for a demon
+  const bx = x + w - 92, by = y + 18;
+  ctx.fillStyle = 'rgba(60,30,20,0.95)'; rrect(bx, by, 74, 74, 37); ctx.fill(); ctx.strokeStyle = '#c9a24a'; ctx.lineWidth = 2; rrect(bx, by, 74, 74, 37); ctx.stroke();
+  ctx.strokeStyle = '#f0d9a8'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(bx + 24, by + 24); ctx.lineTo(bx + 50, by + 50); ctx.moveTo(bx + 50, by + 24); ctx.lineTo(bx + 24, by + 50); ctx.stroke(); ctx.lineCap = 'butt';
+  ui.buttons.push({ view: true, x: bx - 10, y: by - 10, w: 94, h: 94, fn: close });
+  if (tale) {
+    const tabs = [tr('Chiêu thức', "Abilities"), tr('Truyện', "Tale")];
+    tabs.forEach((t, i) => {
+      const tw = 220, tx = RX + i * (tw + 16), ty = y + h - 70;
+      ctx.fillStyle = page === i ? 'rgba(110,26,20,0.9)' : 'rgba(40,22,15,0.9)'; rrect(tx, ty, tw, 56, 10); ctx.fill();
+      ctx.strokeStyle = page === i ? '#ffd37a' : 'rgba(201,162,74,0.6)'; ctx.lineWidth = 2; rrect(tx, ty, tw, 56, 10); ctx.stroke();
+      text(t, tx + tw / 2, ty + 28, 26, page === i ? '#ffd37a' : '#e6c98a', 'center', 'bold');
+      ui.buttons.push({ view: true, x: tx, y: ty, w: tw, h: 56, fn: () => { v.page = i; } });
+    });
+  }
+  text(tr('Chạm ra ngoài để đóng', "Tap outside to close"), tale ? x + w - 40 : W / 2, y + h - 42, 20, '#8a7a60', tale ? 'right' : 'center', 'italic');
+}
 function drawViewer() {
   const S = state, v = S.view; if (!v) return;
+  if (PHONE) { drawViewerPhone(); return; }
   const c = v.card, G = S.G;
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H);
   const wide = !c.status && !c.sealTok && !c.spirit && !!D[c.id];
@@ -3543,6 +3716,13 @@ const scenes = {
   grimoire: {
     update(dt) {
       state.t += dt;
+      if (grim.view) {
+        if (pressed('Escape')) { grim.view = null; mouse.clicks.length = 0; return; }
+        const hit = mouse.clicks.length && ui.buttons.find((b) => b.view && mouse.clicks.some((p) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h));
+        if (hit) { mouse.clicks.length = 0; hit.fn(); SFX.tick(); return; }
+        if (mouse.clicks.length) { grim.view = null; mouse.clicks.length = 0; SFX.viewClose(); }
+        return;
+      }
       if (pressed('Escape') || pressed('KeyG')) { scene = 'title'; return; }
       if (pressed('ArrowRight')) grim.sel = (grim.sel + 1) % 72; if (pressed('ArrowLeft')) grim.sel = (grim.sel + 71) % 72;
       if (pressed('ArrowDown')) grim.sel = (grim.sel + 9) % 72; if (pressed('ArrowUp')) grim.sel = (grim.sel + 63) % 72;
@@ -3571,7 +3751,12 @@ const scenes = {
       if (mouse.views.length) { const p = mouse.views.splice(0).pop(); if (S.view) { S.view = null; SFX.viewClose(); } else openView(p); mouse.clicks.length = 0; return; }
       if (S.exitAsk) { updateExitAsk(); return; }
       if (pressed('Escape') && !S.view && !S.pick) { S.exitAsk = true; SFX.ui(); mouse.clicks.length = 0; return; }
-      if (S.view) { if (mouse.clicks.length || pressed('Escape') || pressed('Space') || pressed('Enter')) { S.view = null; mouse.clicks.length = 0; SFX.viewClose(); } return; }
+      if (S.view) {
+        const hit = mouse.clicks.length && ui.buttons.find((b) => b.view && mouse.clicks.some((p) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h));
+        if (hit) { mouse.clicks.length = 0; hit.fn(); SFX.tick(); return; }
+        if (mouse.clicks.length || pressed('Escape') || pressed('Space') || pressed('Enter')) { S.view = null; mouse.clicks.length = 0; SFX.viewClose(); }
+        return;
+      }
       if (tutUpdate(dt)) return;
       if (G.phase === 'plan') {
         S.aiT += dt;
@@ -3679,18 +3864,29 @@ const RULE_PAGES = [
 ];
 function updateRules() {
   if (pressed('Escape') || pressed('KeyL') || pressed('Enter')) { rules.open = false; mouse.clicks.length = 0; return; }
+  if (PHONE) { // a finger drags the page up and down
+    if (mouse.down) { if (rules.dragY != null) rules.scroll = Math.max(0, Math.min(rules.maxScroll || 0, (rules.scroll || 0) + (rules.dragY - mouse.y) / (rules.z || 1))); rules.dragY = mouse.y; }
+    else rules.dragY = null;
+  }
   if (pressed('ArrowRight')) rules.page = Math.min(RULE_PAGES.length - 1, rules.page + 1);
   if (pressed('ArrowLeft')) rules.page = Math.max(0, rules.page - 1);
   processClicks();
 }
 function drawRules() {
   ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 0, W, H);
-  const w = 800, h = 640, x = (W - w) / 2, y = 40, pg = RULE_PAGES[rules.page];
+  // on a phone the page is drawn larger and the words scroll between the title and the buttons
+  const PZ = PHONE ? Math.min(1.42, (W - 16) / 800) : 1; rules.z = PZ;
+  const w = 800, h = PHONE ? (H - 16) / PZ : 640, x = (W - w) / 2, y = PHONE ? H / 2 - h / 2 : 40, pg = RULE_PAGES[rules.page];
+  if (rules.shown !== rules.page) { rules.shown = rules.page; rules.scroll = 0; }
+  rules.scroll = Math.min(rules.scroll || 0, rules.maxScroll || 0);
+  if (PZ > 1) { ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(PZ, PZ); ctx.translate(-W / 2, -H / 2); }
   ctx.fillStyle = 'rgba(236,220,186,0.98)'; rrect(x, y, w, h, 14); ctx.fill();
   ctx.strokeStyle = '#7a5a2a'; ctx.lineWidth = 2; rrect(x + 6, y + 6, w - 12, h - 12, 10); ctx.stroke();
   text(pg.title, W / 2, y + 44, 30, '#2b1a0e', 'center', 'bold');
   text(`${rules.page + 1} / ${RULE_PAGES.length}`, x + w - 30, y + 44, 15, '#7a5a2a', 'right', 'italic');
   let ty = y + 92;
+  const viewB = y + h - 92;
+  if (PHONE) { ctx.save(); ctx.beginPath(); ctx.rect(x + 8, y + 68, w - 16, viewB - y - 68); ctx.clip(); ctx.translate(0, -(rules.scroll || 0)); }
   if (pg.table) {
     pg.table.forEach(([r, t], i) => { const cx = x + 70 + (i % 2) * 330, cy = ty + Math.floor(i / 2) * 30; text(r, cx, cy, 17, '#2b1a0e', 'left', 'bold'); text(t, cx + 120, cy, 17, '#4a3018', 'left'); });
     ty += Math.ceil(pg.table.length / 2) * 30 + 20;
@@ -3707,7 +3903,7 @@ function drawRules() {
   }
   if (pg.list) {
     const rh = Math.max(...pg.list.map(([, d]) => wrapLines(d, 320, 14).length)) * 17 + 28; // rows as tall as the longest entry
-    pg.list.forEach(([n, d], i) => { const cx = x + 50 + (i % 2) * 345, cy = ty + Math.floor(i / 2) * rh; text(n, cx, cy, 16, '#6e1a14', 'left', 'bold'); wrapText(d, cx, cy + 19, 320, 14, '#4a3018', 17); });
+    pg.list.forEach(([n, d], i) => { const cx = x + 50 + (i % 2) * 345, cy = ty + Math.floor(i / 2) * rh; text(n, cx, cy, 16, '#6e1a14', 'left', 'bold'); wrapText(phoneWords(d), cx, cy + 19, 320, 14, '#4a3018', 17); });
     ty += Math.ceil(pg.list.length / 2) * rh + 8;
   }
   if (pg.statuses) {
@@ -3717,12 +3913,22 @@ function drawRules() {
   }
   for (const l of pg.lines) {
     ctx.fillStyle = '#6e1a14'; ctx.beginPath(); ctx.arc(x + 54, ty, 4, 0, Math.PI * 2); ctx.fill();
-    ty += wrapText(l, x + 70, ty, w - 120, pg.list ? 16 : 18, '#2b1a0e', pg.list ? 22 : 25) + (pg.list ? 8 : 11);
+    ty += wrapText(phoneWords(l), x + 70, ty, w - 120, pg.list ? 16 : 18, '#2b1a0e', pg.list ? 22 : 25) + (pg.list ? 8 : 11);
+  }
+  if (PHONE) {
+    ctx.restore();
+    rules.maxScroll = Math.max(0, ty - viewB + 6);
+    if (rules.maxScroll > 0) { // a hint that there is more below (or above)
+      const more = (rules.scroll || 0) < rules.maxScroll - 2;
+      if (more) { const g = ctx.createLinearGradient(0, viewB - 40, 0, viewB); g.addColorStop(0, 'rgba(236,220,186,0)'); g.addColorStop(1, 'rgba(236,220,186,1)'); ctx.fillStyle = g; ctx.fillRect(x + 8, viewB - 40, w - 16, 40); }
+      text(more ? tr('▼ kéo để xem tiếp', '▼ drag to read on') : tr('▲ kéo lên', '▲ drag up'), x + w - 30, viewB + 8, 15, '#7a5a2a', 'right', 'italic');
+    }
   }
   ui.buttons = [];
   button('rprev', tr('Trang trước', "Previous page"), x + 40, y + h - 70, 170, 46, () => { rules.page = Math.max(0, rules.page - 1); }, { size: 17, disabled: rules.page === 0 });
   button('rclose', tr('Đóng (Esc)', "Close (Esc)"), W / 2 - 85, y + h - 70, 170, 46, () => { rules.open = false; }, { size: 17 });
   button('rnext', tr('Trang sau', 'Next page'), x + w - 210, y + h - 70, 170, 46, () => { rules.page = Math.min(RULE_PAGES.length - 1, rules.page + 1); }, { size: 17, disabled: rules.page === RULE_PAGES.length - 1 });
+  if (PZ > 1) { ctx.restore(); for (const b of ui.buttons) { b.x = W / 2 + (b.x - W / 2) * PZ; b.y = H / 2 + (b.y - H / 2) * PZ; b.w *= PZ; b.h *= PZ; } }
 }
 
 // The settings panel: two sliders, dragged or clicked, and the arrow keys for the chosen one.
@@ -3746,12 +3952,14 @@ function updateSettings() {
   if (pressed('ArrowLeft')) setSlider(settings.sel, CONFIG[SLIDERS[settings.sel].key].value - 0.05);
   if (pressed('ArrowRight')) setSlider(settings.sel, CONFIG[SLIDERS[settings.sel].key].value + 0.05);
   if (mouse.down) {
-    if (settings.drag === null) SLIDERS.forEach((sl, i) => { const y = SL_Y0 + i * SL_DY; if (mouse.x >= SL_X - 12 && mouse.x <= SL_X + SL_W + 12 && Math.abs(mouse.y - y) <= 18) { settings.drag = i; settings.sel = i; } });
-    if (settings.drag !== null) setSlider(settings.drag, (mouse.x - SL_X) / SL_W);
+    const m = unzoom(settings.z || 1, mouse.x, mouse.y);
+    if (settings.drag === null) SLIDERS.forEach((sl, i) => { const y = SL_Y0 + i * SL_DY; if (m.x >= SL_X - 12 && m.x <= SL_X + SL_W + 12 && Math.abs(m.y - y) <= 18) { settings.drag = i; settings.sel = i; } });
+    if (settings.drag !== null) setSlider(settings.drag, (m.x - SL_X) / SL_W);
   } else settings.drag = null;
   processClicks();
 }
 function drawSettings() {
+  if (PHONE && !drawSettings.inner) { drawSettings.inner = true; try { settings.z = phoneZoom(480, 440, drawSettings); } finally { drawSettings.inner = false; } return; }
   ctx.fillStyle = 'rgba(0,0,0,0.62)'; ctx.fillRect(0, 0, W, H);
   const x = 400, y = 170, w = 480, h = 420;
   ctx.fillStyle = 'rgba(30,16,10,0.97)'; rrect(x, y, w, h, 14); ctx.fill();
@@ -3766,7 +3974,7 @@ function drawSettings() {
     const g = ctx.createLinearGradient(SL_X, 0, SL_X + SL_W, 0); g.addColorStop(0, '#7a5a2a'); g.addColorStop(1, '#e2b13c');
     ctx.fillStyle = g; rrect(SL_X, sy - 5, Math.max(10, SL_W * v), 10, 5); ctx.fill();
     ctx.fillStyle = '#f4e6c8'; ctx.strokeStyle = '#6a4a14'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(SL_X + SL_W * v, sy, on ? 13 : 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ui.buttons.push({ x: SL_X - 12, y: sy - 18, w: SL_W + 24, h: 36, quiet: true, fn: () => { settings.sel = i; setSlider(i, (mouse.x - SL_X) / SL_W); } });
+    ui.buttons.push({ x: SL_X - 12, y: sy - 18, w: SL_W + 24, h: 36, quiet: true, fn: () => { settings.sel = i; setSlider(i, (unzoom(settings.z || 1, mouse.x, mouse.y).x - SL_X) / SL_W); } });
   });
   // the language: the whole game is built in one, so switching reloads it (only outside a match)
   const inMatch = scene === 'play' || scene === 'over' || scene === 'results';
@@ -3788,6 +3996,7 @@ function updateExitAsk() {
   processClicks();
 }
 function drawExitAsk() {
+  if (PHONE && !drawExitAsk.inner) { drawExitAsk.inner = true; try { phoneZoom(520, 260, drawExitAsk); } finally { drawExitAsk.inner = false; } return; }
   ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 0, W, H);
   const w = 520, h = 230, x = (W - w) / 2, y = 230;
   ctx.fillStyle = 'rgba(30,16,10,0.97)'; rrect(x, y, w, h, 14); ctx.fill();
