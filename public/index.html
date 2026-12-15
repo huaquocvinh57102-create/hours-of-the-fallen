@@ -91,14 +91,24 @@ function checkPhone() {
   const small = Math.min(innerWidth, innerHeight) < 520 || (typeof screen !== 'undefined' && Math.min(screen.width, screen.height) < 600);
   PHONE = f ? f === '1' : (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && small);
 }
+// The notch and the home bar: the board is fitted inside the screen's safe area (all zero on a computer).
+const SAFE = document.createElement('div');
+SAFE.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+document.body.appendChild(SAFE);
+function safeArea() {
+  try { const c = getComputedStyle(SAFE), n = (v) => parseFloat(v) || 0; return { t: n(c.paddingTop), r: n(c.paddingRight), b: n(c.paddingBottom), l: n(c.paddingLeft) }; } catch (e) { return { t: 0, r: 0, b: 0, l: 0 }; }
+}
 function fit() {
   checkPhone();
-  const k = Math.min(innerWidth / W, innerHeight / H);
+  // the home bar is thin and the app asks for a second swipe there, so only the notch sides and the top count
+  const sa = safeArea(), aw = innerWidth - sa.l - sa.r, ah = innerHeight - sa.t;
+  const k = Math.min(aw / W, ah / H);
   const s = PIXEL ? Math.max(1, Math.floor(k)) : k;
   const r = PIXEL ? 1 : s * (devicePixelRatio || 1);
   canvas.width = Math.round(W * r); canvas.height = Math.round(H * r);
   canvas.style.width = Math.round(W * s) + 'px'; canvas.style.height = Math.round(H * s) + 'px';
-  canvas.style.marginTop = Math.max(0, Math.floor((innerHeight - H * s) / 2)) + 'px';
+  canvas.style.marginTop = Math.max(0, Math.floor(sa.t + (ah - H * s) / 2)) + 'px';
+  canvas.style.marginLeft = Math.max(0, Math.floor(sa.l + (aw - W * s) / 2)) + 'px';
   canvas.style.imageRendering = PIXEL ? 'pixelated' : 'auto';
   ctx.setTransform(r, 0, 0, r, 0, 0); ctx.imageSmoothingEnabled = !PIXEL;
   VIEW = { s, r };

@@ -1,0 +1,12 @@
+{
+  "appId": "com.huaquocvinh.hoursofthefallen",
+  "appName": "Hours of the Fallen",
+  "webDir": "www",
+  "backgroundColor": "#0d0806",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0d0806",
+    "scrollEnabled": false,
+    "allowsLinkPreview": false
+  }
+}

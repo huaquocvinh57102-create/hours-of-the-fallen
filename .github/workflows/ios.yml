@@ -1,0 +1,107 @@
+# Builds the iOS app and sends it to TestFlight on every change to the game, with no Mac needed.
+# Needs four repository secrets (Settings > Secrets and variables > Actions):
+#   APPLE_TEAM_ID   the 10-character Team ID (developer.apple.com > Account > Membership details)
+#   ASC_KEY_ID      the App Store Connect API key's Key ID
+#   ASC_ISSUER_ID   the Issuer ID shown above the list of keys
+#   ASC_KEY_P8      the whole text of the AuthKey_XXXX.p8 file, BEGIN and END lines included
+# Without them the job only checks that the app still compiles.
+name: iOS app (TestFlight)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['public/**', 'app/**', '.github/workflows/ios.yml']
+
+concurrency:
+  group: ios
+  cancel-in-progress: false
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+      KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Put the game into the app
+        run: |
+          npm ci --no-audit --no-fund
+          npm run sync
+
+      - name: Version
+        id: ver
+        run: |
+          echo "marketing=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "build=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          if [ -n "$TEAM" ] && [ -n "$KEY_ID" ] && [ -n "$ISSUER" ] && [ -n "$KEY_P8" ]; then echo "signed=1" >> "$GITHUB_OUTPUT"; else echo "signed=0" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Compile check (no Apple keys yet)
+        if: steps.ver.outputs.signed != '1'
+        working-directory: app/ios/App
+        run: |
+          set -o pipefail
+          echo "::notice::Apple keys are not set yet, so this run only checks that the app compiles."
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 40
+
+      - name: Apple key
+        if: steps.ver.outputs.signed == '1'
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          KEY_PATH="$RUNNER_TEMP/keys/AuthKey_$(echo "$KEY_ID" | tr -d '[:space:]').p8"
+          printf '%s\n' "$KEY_P8" | sed 's/\r$//' > "$KEY_PATH"
+          grep -q "BEGIN PRIVATE KEY" "$KEY_PATH" || { echo "::error::ASC_KEY_P8 must be the whole .p8 file text, BEGIN and END lines included."; exit 1; }
+          echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+          echo "TEAM=$(echo "$TEAM" | tr -d '[:space:]')" >> "$GITHUB_ENV"
+          echo "KEY_ID=$(echo "$KEY_ID" | tr -d '[:space:]')" >> "$GITHUB_ENV"
+          echo "ISSUER=$(echo "$ISSUER" | tr -d '[:space:]')" >> "$GITHUB_ENV"
+
+      - name: Archive
+        if: steps.ver.outputs.signed == '1'
+        working-directory: app/ios/App
+        run: |
+          set -o pipefail
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          COMMON=(-project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS'
+                  -archivePath "$RUNNER_TEMP/App.xcarchive"
+                  MARKETING_VERSION=${{ steps.ver.outputs.marketing }} CURRENT_PROJECT_VERSION=${{ steps.ver.outputs.build }})
+          # Signed archive first; a team with no registered iPhone cannot make a development profile,
+          # so fall back to an unsigned archive: the export below signs it for the App Store either way.
+          if ! xcodebuild archive "${COMMON[@]}" "${AUTH[@]}" DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic 2>&1 | tail -n 40; then
+            echo "::warning::Signed archive failed, retrying unsigned (the export step signs it)."
+            rm -rf "$RUNNER_TEMP/App.xcarchive"
+            xcodebuild archive "${COMMON[@]}" DEVELOPMENT_TEAM="$TEAM" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | tail -n 40
+          fi
+
+      - name: Sign and upload to TestFlight
+        if: steps.ver.outputs.signed == '1'
+        run: |
+          set -o pipefail
+          sed "s/TEAM_ID_PLACEHOLDER/$TEAM/" ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" 2>&1 | tail -n 60
+          echo "::notice::Build ${{ steps.ver.outputs.marketing }} (${{ steps.ver.outputs.build }}) sent to App Store Connect. It shows in TestFlight after Apple finishes processing (usually 5-30 minutes)."
+
+      - name: Remove key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
