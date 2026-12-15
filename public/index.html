@@ -87,7 +87,9 @@ let VIEW = { s: 1, ox: 0, oy: 0 };
 let PHONE = false;
 function checkPhone() {
   const f = params.get('phone');
-  PHONE = f ? f === '1' : (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 520);
+  // the device's own screen counts too, so it also works inside another site's frame (itch.io)
+  const small = Math.min(innerWidth, innerHeight) < 520 || (typeof screen !== 'undefined' && Math.min(screen.width, screen.height) < 600);
+  PHONE = f ? f === '1' : (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && small);
 }
 function fit() {
   checkPhone();
