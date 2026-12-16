@@ -1470,7 +1470,7 @@ function drawCheck(x, y, ok) {
 }
 
 // Paintings for the cards that have one (assets/art/<id>.jpg, 420×504). Drawn only once loaded.
-const ART_IDS = ['bael', 'paimon', 'beleth', 'purson', 'asmoday', 'vine', 'balam', 'zagan', 'belial'], ART = {};
+const ART_IDS = ['bael', 'paimon', 'beleth', 'purson', 'asmoday', 'vine', 'balam', 'zagan', 'belial', 'seal', 'offering', 'triangle', 'ring'], ART = {};
 if (typeof Image !== 'undefined') for (const id of ART_IDS) { const im = new Image(); im.onload = () => { ART[id] = im; }; im.src = `assets/art/${id}.jpg`; }
 // A card at base size 120×168, scaled to w. The face shows only the name, the seal and the tier.
 function drawCard(card, x, y, w, o = {}) {
@@ -1529,7 +1529,12 @@ function drawCard(card, x, y, w, o = {}) {
     }
   } else {
     if (named) text(ITEMS[card.id].name, 60, 23, 15, '#1e1a14', 'center', 'bold');
-    drawItemIcon(card.id, 60, 92, 34);
+    const art = ART[card.id];
+    if (art) { // the item's engraving, in the same window as a King's painting
+      ctx.save(); rrect(8, 34, 104, 126, 4); ctx.clip(); ctx.drawImage(art, 8, 34, 104, 126);
+      const sh = ctx.createLinearGradient(0, 34, 0, 160); sh.addColorStop(0, 'rgba(40,36,30,0.25)'); sh.addColorStop(0.15, 'rgba(40,36,30,0)'); ctx.fillStyle = sh; ctx.fillRect(8, 34, 104, 126); ctx.restore();
+      ctx.strokeStyle = 'rgba(40,36,30,0.6)'; ctx.lineWidth = 1; rrect(8, 34, 104, 126, 4); ctx.stroke();
+    } else drawItemIcon(card.id, 60, 92, 34);
   }
   if (o.dim) { ctx.fillStyle = 'rgba(15,8,4,0.55)'; rrect(0, 0, 120, 168, 9); ctx.fill(); }
   if (o.badge) { ctx.fillStyle = 'rgba(20,12,30,0.9)'; rrect(8, 126, 104, 28, 6); ctx.fill(); text(o.badge, 60, 140.5, fitSize(o.badge, 96, 16, 'bold'), '#e4d8ff', 'center', 'bold'); }

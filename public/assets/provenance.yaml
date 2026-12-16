@@ -288,3 +288,27 @@
   model: "claude-opus-5-5"
   date: 2026-12-14
   ships: true
+- path: assets/art/seal.jpg
+  origin: ai
+  tool: "ElevenLabs image gpt-image-2.5-sunburst, generated on the person's account at their request (item card samples); cropped around the object, padded with its own parchment where needed, resized to 420x504"
+  source: {flow: "Hours of the Fallen - SFX", generation: "z3qeO9EANTFmku9Fxmkj"}
+  date: 2026-12-16
+  ships: true
+- path: assets/art/offering.jpg
+  origin: ai
+  tool: "ElevenLabs image gpt-image-2.5-sunburst, generated on the person's account at their request (item card samples); cropped around the object, padded with its own parchment where needed, resized to 420x504"
+  source: {flow: "Hours of the Fallen - SFX", generation: "PvUk6Ux4ipDS83LhcCTK"}
+  date: 2026-12-16
+  ships: true
+- path: assets/art/triangle.jpg
+  origin: ai
+  tool: "ElevenLabs image gpt-image-2.5-sunburst, generated on the person's account at their request (item card samples); cropped around the object, padded with its own parchment where needed, resized to 420x504"
+  source: {flow: "Hours of the Fallen - SFX", generation: "5GToTfnd2kU8yzMNklsS"}
+  date: 2026-12-16
+  ships: true
+- path: assets/art/ring.jpg
+  origin: ai
+  tool: "ElevenLabs image gpt-image-2.5-sunburst, generated on the person's account at their request (item card samples); cropped around the object, padded with its own parchment where needed, resized to 420x504"
+  source: {flow: "Hours of the Fallen - SFX", generation: "GWPJQJVVa265OKzswZDO"}
+  date: 2026-12-16
+  ships: true
