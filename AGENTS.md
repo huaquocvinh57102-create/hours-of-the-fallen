@@ -83,3 +83,18 @@ GAME_URL=http://localhost:8795/index.html python3 tests/monkey.py desk en match 
 
 `tests/monkey.py` needs `pip install playwright && python -m playwright install chromium`. Useful URL
 switches when looking at the game yourself: `?lang=en`, `?phone=1`, `?seed=7`, `?check=1`, `?manual=1`.
+
+## Review guidelines
+
+When reviewing a pull request in this repository:
+
+- Flag anything that can leave a player stuck (a screen with no reachable way forward, a button under a
+  panel, something only a key can do) and any script error, on desktop or phone.
+- Flag player-visible text that is not bilingual, or Vietnamese with broken diacritics.
+- Flag anything that would stop `engine.js` loading `public/index.html` in Node (browser-only calls at load
+  time without a guard).
+- Flag gameplay randomness that bypasses `rng()`, and tuning numbers hardcoded in logic.
+- For balance changes, check the numbers in the description match the code, and say if a change makes a
+  rare demon dominant or a common one useless.
+- For art, check the style matches the existing engravings and that `provenance.yaml` has an entry.
+- End with a one-line verdict: `OK to merge` or `Needs changes`.
