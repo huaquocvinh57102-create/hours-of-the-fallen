@@ -4100,6 +4100,9 @@ function drawSpeaker(x, y, off) {
   if (off) { ctx.beginPath(); ctx.moveTo(x + 4, y - 5); ctx.lineTo(x + 12, y + 5); ctx.moveTo(x + 12, y - 5); ctx.lineTo(x + 4, y + 5); ctx.stroke(); }
   else { ctx.beginPath(); ctx.arc(x + 2, y, 6, -0.8, 0.8); ctx.stroke(); ctx.beginPath(); ctx.arc(x + 2, y, 11, -0.8, 0.8); ctx.stroke(); }
   ctx.restore();
+  // the speaker is a button too (it used to answer only to the M key); a finger-sized target around it
+  const tw = PHONE ? 48 : 40, th = PHONE ? 52 : 36;
+  ui.buttons.push({ id: 'mute', x: x + 1 - tw / 2, y: y - th / 2, w: tw, h: th, quiet: true, fn: () => { setMuted(!muted); if (!muted) SFX.tick(); } });
 }
 // While the turn plays out, a familiar stays on the table until its own moment in the reveal (it
 // shatters, is driven off or is seized exactly when that effect shows), whatever the rules already decided.
