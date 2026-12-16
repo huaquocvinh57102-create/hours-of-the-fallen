@@ -3339,7 +3339,7 @@ const TITLE_MENU = [
   ['I', tr('Đấu với máy', "Play vs. computer"), 'Enter', () => { reset(titleDiff); scene = 'play'; }],
   ['II', tr('Học chơi', "Learn to play"), 'H', () => { startTutorial(); scene = 'play'; }],
   ['III', tr('Chơi trực tuyến', "Play online"), 'O', () => enterOnline()],
-  ['IV', tr('Luật chơi', "Rules"), 'L', () => { rules.open = true; rules.page = 0; }],
+  ['IV', tr('Luật chơi', "Rules"), 'L', openRules],
   ['V', tr('Sách Grimoire', "The Grimoire"), 'G', () => openGrimoire()],
   ['VI', tr('Cài đặt', "Settings"), 'C', () => { settings.open = true; }],
 ];
@@ -3352,59 +3352,51 @@ const GOETIA_ORDER = ['bael', 'agares', 'vassago', 'samigina', 'marbas', 'valefo
   'raum', 'focalor', 'vepar', 'sabnock', 'shax', 'vine', 'bifrons', 'vual', 'haagenti', 'crocell', 'furcas', 'balam', 'alloces', 'camio',
   'murmur', 'orobas', 'gremory', 'ose', 'amy', 'orias', 'vapula', 'zagan', 'volac', 'andras', 'haures', 'andrealphus', 'cimejes', 'amdusias',
   'belial', 'decarabia', 'seere', 'dantalion', 'andromalius'];
-const grim = { sel: 0 };
-function openGrimoire() { scene = 'grimoire'; grim.view = null; SFX.view(); }
-function drawGrimoirePhone() {
-  const t = state.t;
-  ui.buttons = []; ui.cards = [];
-  drawMenuBackdrop(t, W / 2, 400, 300, 0.16);
-  spaced(tr('SÁCH GRIMOIRE  ·  ARS GOETIA', "THE GRIMOIRE  ·  ARS GOETIA"), 46, 40, 20, '#e0766a', 0.3);
-  text(tr('72 linh hồn của Solomon', "The 72 spirits of Solomon"), 44, 84, 44, BONE, 'left');
-  const tw = 99, th = 92, gx = (W - tw * 12) / 2, gy = 124;
-  GOETIA_ORDER.forEach((id, i) => {
-    const x = gx + (i % 12) * tw, y = gy + Math.floor(i / 12) * th, on = grim.sel === i, def = D[id];
-    if (on) { ctx.fillStyle = 'rgba(168,50,42,0.3)'; ctx.fillRect(x + 3, y + 3, tw - 6, th - 6); ctx.strokeStyle = '#d0574d'; ctx.lineWidth = 2; ctx.strokeRect(x + 3.5, y + 3.5, tw - 7, th - 7); }
-    drawSigil(id, x + tw / 2, y + th / 2 - 9, 29, def.tier === 3 ? '#e8c37a' : on ? BONE : 'rgba(236,227,210,0.78)');
-    text(String(i + 1), x + tw / 2, y + th - 12, 17, BONE_DIM, 'center');
-    ui.buttons.push({ id: 'g' + i, x, y, w: tw, h: th, quiet: true, fn: () => { grim.sel = i; grim.view = { card: { uid: 980, id }, info: {}, grim: true }; SFX.view(); } });
-  });
-  text(tr('Chạm một ấn để mở trang của nó. Ấn vàng là các vị Vua.', "Tap a seal to open its page. Gold seals are the Kings."), 46, H - 28, 21, 'rgba(236,227,210,0.6)', 'left', 'italic');
-  quietBtn('back', tr('‹  Quay lại', "‹  Back"), W - 236, 20, 200, 60, () => { scene = 'title'; }, { size: 24 });
-  if (grim.view) drawViewerPhone(grim.view, () => { grim.view = null; });
+const grim = { page: 0, sel: 0, view: null };
+// A spirit with two titles is filed once under its first title, with both printed.
+// Keep the original Goetia numbers and order within each rank.
+function grimoirePages() {
+  const pages = [];
+  for (const [rank] of RULE_PAGES[1].table) {
+    const ids = GOETIA_ORDER.filter(id => D[id].rank.split(' · ')[0] === rank);
+    while (ids.length) {
+      const count = Math.floor(ids.length / Math.ceil(ids.length / 5));
+      pages.push({ title: rank, ids: ids.splice(0, count) });
+    }
+  }
+  return pages;
+}
+function openGrimoire() {
+  scene = 'grimoire'; grim.view = null;
+  grim.pages = grimoirePages();
+  openBook(grim); SFX.view();
 }
 function drawGrimoire() {
-  if (PHONE) { drawGrimoirePhone(); return; }
-  const t = state.t, X = 70;
-  ui.buttons = []; ui.cards = [];
-  drawMenuBackdrop(t, 960, 380, 300, 0.22);
-  spaced(tr('SÁCH GRIMOIRE  ·  ARS GOETIA', "THE GRIMOIRE  ·  ARS GOETIA"), X, 58, 15, '#e0766a', 0.35);
-  text(tr('72 linh hồn của Solomon', "The 72 spirits of Solomon"), X - 2, 102, 42, BONE, 'left');
-  ctx.fillStyle = BLOOD; ctx.fillRect(X, 128, 56, 2);
-  // the 72 seals, nine to a row, Kings in gold. The page stays on the seal last clicked (hovering only lights a seal up).
-  const tw = 59, th = 61, gy = 146;
-  GOETIA_ORDER.forEach((id, i) => {
-    const x = X + (i % 9) * tw, y = gy + Math.floor(i / 9) * th, on = grim.sel === i, def = D[id];
-    const hov = mouse.x >= x && mouse.x < x + tw && mouse.y >= y && mouse.y < y + th;
-    if (on || hov) { ctx.fillStyle = on ? 'rgba(168,50,42,0.3)' : 'rgba(230,220,200,0.06)'; ctx.fillRect(x + 2, y + 2, tw - 4, th - 4); }
-    if (on) { ctx.strokeStyle = '#d0574d'; ctx.lineWidth = 1; ctx.strokeRect(x + 2.5, y + 2.5, tw - 5, th - 5); }
-    drawSigil(id, x + tw / 2, y + th / 2 - 5, 19, def.tier === 3 ? '#e8c37a' : on || hov ? BONE : 'rgba(236,227,210,0.7)');
-    text(String(i + 1), x + tw / 2, y + th - 9, 11, BONE_DIM, 'center');
-    ui.buttons.push({ id: 'g' + i, x, y, w: tw, h: th, fn: () => { grim.sel = i; SFX.tick(); }, quiet: true });
-  });
-  text(tr('Bấm một ấn để mở trang của nó. Ấn vàng là các vị Vua.', "Click a seal to open its page. Gold seals are the Kings."), X, 650, 15, 'rgba(236,227,210,0.55)', 'left', 'italic');
-  // the open page: the card, who it is, and its tale
-  const id = GOETIA_ORDER[grim.sel], def = D[id], px = 650, cw = 200;
-  ctx.save(); ctx.globalAlpha = 0.5; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(px + cw / 2, 438, 80, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-  const rx = px + cw + 34, rw = 1220 - rx;
-  drawCard({ uid: 980, id }, px, 140, cw, { glow: 'rgba(168,50,42,0.4)' });
-  spaced(tr(`SỐ ${grim.sel + 1}  ·  ${def.rank.toUpperCase()}`, `NO. ${grim.sel + 1}  ·  ${def.rank.toUpperCase()}`), rx, 158, 13, '#e0766a', 0.3);
-  text(def.name, rx - 2, 200, 46, BONE, 'left', 'bold');
-  text(tr(`Cấp ${ROMAN[def.tier]} · gọi được ${WINDOWS[def.win].t}`, `Tier ${ROMAN[def.tier]} · summoned ${WINDOWS[def.win].t}`), rx, 240, 17, BONE_DIM, 'left', 'italic');
-  let ay = 282;
-  for (const a of def.abil) { if (ay > 420) break; text(a.n, rx, ay, 18, '#e8c37a', 'left', 'bold'); ay += 22; ay += wrapText(a.d, rx + 12, ay, rw - 12, 16, BONE_DIM, 20) + 8; }
-  if (TALES[id]) wrapText(TALES[id], px, 476, 1220 - px, 18, 'rgba(236,227,210,0.88)', 27, 'left', 'italic');
-  quietBtn('back', tr('‹  Quay lại (Esc)', "‹  Back (Esc)"), 1036, 12, 180, 34, () => { scene = 'title'; }, { size: 15 });
-  drawSpeaker(1252, 28, muted);
+  if (!grim.pages) grim.pages = grimoirePages();
+  drawBook(grim);
+  if (!grim.view) return;
+  ui.buttons = [];
+  if (PHONE) drawViewerPhone(grim.view, () => { grim.view = null; });
+  else drawGrimoireCard();
+}
+function drawGrimoireCard() {
+  ctx.fillStyle = '#0f0806d9'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#21130d'; rrect(292, 20, 696, 680, 10); ctx.fill();
+  corners(304, 32, 672, 656, 0.86);
+  const id = GOETIA_ORDER[grim.sel], def = D[id], px = 344, cw = 216;
+  drawCard(grim.view.card, px, 90, cw, { glow: 'rgba(168,50,42,0.4)' });
+  const rx = px + cw + 32, rw = 944 - rx;
+  spaced(tr(`SỐ ${grim.sel + 1}  ·  ${def.rank.toUpperCase()}`, `NO. ${grim.sel + 1}  ·  ${def.rank.toUpperCase()}`), rx, 94, 13, '#e0766a', 0.24);
+  text(def.name, rx - 2, 139, fitSize(def.name, rw, 44, 'bold'), BONE, 'left', 'bold');
+  text(tr(`Cấp ${ROMAN[def.tier]} · gọi được ${WINDOWS[def.win].t}`, `Tier ${ROMAN[def.tier]} · summoned ${WINDOWS[def.win].t}`), rx, 178, 17, BONE_DIM, 'left', 'italic');
+  let ay = 213;
+  for (const a of def.abil) {
+    text(a.n, rx, ay, 18, '#e8c37a', 'left', 'bold'); ay += 22;
+    ay += wrapText(a.d, rx + 12, ay, rw - 12, 16, BONE_DIM, 20) + 8;
+  }
+  flourish(640, 447, 130);
+  if (TALES[id]) wrapText(TALES[id], px, 483, 592, 19, BONE, 26, 'left', 'italic');
+  text(tr('Đóng (Esc)', "Close (Esc)"), W / 2, 653, 19, gilt);
 }
 
 // ---- The first lesson: a match against the easy machine, with a guide for the first two turns ----
@@ -3504,6 +3496,7 @@ function drawTutorial() {
   if (!st.last) { const bx = st.wait ? px + pw - 120 * K : px + 20; text(tr('Bỏ hướng dẫn', "Skip tutorial"), bx + 50 * K, by + (st.wait ? 26 : 15) * K, 14 * K, 'rgba(236,227,210,0.5)', 'center', 'italic'); ui.buttons.push({ id: 'tutSkip', x: bx, y: by + (st.wait ? 14 : 2) * K, w: 100 * K, h: 26 * K, fn: () => tutEnd(false) }); }
 }
 function drawTitleScreen() {
+  if (rules.open) return drawRules();
   const t = state.t, fadeIn = Math.min(1, t / 1.2), X = 110;
   ui.buttons = []; ui.cards = [];
   drawMenuBackdrop(t, 905, 352, 255);
@@ -3536,7 +3529,6 @@ function drawTitleScreen() {
   if (CAN_FULLSCREEN) quietBtn('full', document.fullscreenElement ? tr('Thu nhỏ (F)', "Exit fullscreen (F)") : tr('Toàn màn hình (F)', "Fullscreen (F)"), 1036, 12, 180, 34, goFullscreen, { size: PHONE ? 20 : 15 });
   drawSpeaker(1252, 28, muted);
   if (settings.open) drawSettings();
-  if (rules.open) drawRules();
 }
 // ---- The end of a match ----
 function trackStats(plays, log) { // after each reveal: what each side did
@@ -4088,6 +4080,9 @@ function drawBoard() {
   if (cur) drawEffectBanner(cur);
   drawLoud();
   for (const f of S.flash) text(f.txt, f.x, f.y - (1 - f.life) * 30, 22, f.c, 'center', 'bold');
+  if (scene === 'play' && G.phase === 'plan' && !S.pick && !S.exitAsk && !S.view && !NET.lost) {
+    button('rules', tr('Luật chơi', "Rules"), PHONE ? 904 : 842, PHONE ? 2 : 4, PHONE ? 148 : 116, PHONE ? 66 : 32, openRules, { size: PHONE ? 24 : 16 });
+  }
   if (PHONE) button('exit', NET.on ? tr('Đầu hàng', "Surrender") : tr('Thoát', "Exit"), 1060, 2, 166, 66, () => { S.exitAsk = true; }, { size: 25 });
   else button('exit', NET.on ? tr('Đầu hàng', "Surrender") : tr('Thoát (Esc)', "Exit (Esc)"), 1100, 4, 124, 32, () => { S.exitAsk = true; }, { size: 16 });
   if (NET.on && (scene === 'play')) drawNetHud();
@@ -4427,8 +4422,8 @@ const scenes = {
     update(dt) {
       state.t += dt;
       if (settings.open) { updateSettings(); return; }
-      if (rules.open) { updateRules(); return; }
-      if (pressed('KeyL')) { rules.open = true; rules.page = 0; SFX.view(); return; }
+      if (rules.open) return updateBook(rules, dt);
+      if (pressed('KeyL')) { openRules(); SFX.view(); return; }
       if (pressed('ArrowLeft')) { titleDiff = (titleDiff + 3) % 4; titleSel = 0; }
       if (pressed('ArrowRight')) { titleDiff = (titleDiff + 1) % 4; titleSel = 0; }
       if (pressed('ArrowUp')) titleSel = (titleSel + TITLE_MENU.length - 1) % TITLE_MENU.length;
@@ -4447,16 +4442,19 @@ const scenes = {
     update(dt) {
       state.t += dt;
       if (grim.view) {
-        if (pressed('Escape')) { grim.view = null; mouse.clicks.length = 0; return; }
+        if (pressed('Escape') || pressed('KeyG')) { grim.view = null; mouse.clicks.length = 0; return; }
         const hit = mouse.clicks.length && ui.buttons.find((b) => b.view && mouse.clicks.some((p) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h));
-        if (hit) { mouse.clicks.length = 0; hit.fn(); SFX.tick(); return; }
+        if (hit) {
+          mouse.clicks.length = 0;
+          const page = grim.view.page || 0;
+          hit.fn();
+          if (grim.view && grim.view.page !== page) SFX.page(); else SFX.tick();
+          return;
+        }
         if (mouse.clicks.length) { grim.view = null; mouse.clicks.length = 0; SFX.viewClose(); }
         return;
       }
-      if (pressed('Escape') || pressed('KeyG')) { scene = 'title'; return; }
-      if (pressed('ArrowRight')) grim.sel = (grim.sel + 1) % 72; if (pressed('ArrowLeft')) grim.sel = (grim.sel + 71) % 72;
-      if (pressed('ArrowDown')) grim.sel = (grim.sel + 9) % 72; if (pressed('ArrowUp')) grim.sel = (grim.sel + 63) % 72;
-      processClicks();
+      updateBook(grim, dt);
     },
     draw() { drawGrimoire(); },
   },
@@ -4478,6 +4476,13 @@ const scenes = {
       for (const f of S.flash) f.life -= dt; S.flash = S.flash.filter(f => f.life > 0);
       if (S.sealHint > 0) S.sealHint -= dt;
       updateHover(dt); updateFx(dt); netTick(dt);
+      // Consume only the reader's input. The tutorial, AI, network and reveal keep ticking below.
+      if (rules.open) {
+        updateBook(rules, dt);
+        hit.clear();
+      } else if (pressed('KeyL') && !S.pick && !S.exitAsk && !S.view && !NET.lost) {
+        openRules();
+      }
       if (mouse.views.length) { const p = mouse.views.splice(0).pop(); if (S.view) { S.view = null; SFX.viewClose(); } else openView(p); mouse.clicks.length = 0; return; }
       if (S.exitAsk) { updateExitAsk(); return; }
       if (pressed('Escape') && !S.view && !S.pick) { S.exitAsk = true; SFX.ui(); mouse.clicks.length = 0; return; }
@@ -4530,6 +4535,7 @@ const scenes = {
       drawTutorial();
       drawViewer();
       if (state.exitAsk) drawExitAsk();
+      if (rules.open) drawRules();
     },
   },
   over: {
@@ -4546,8 +4552,8 @@ const scenes = {
   },
 };
 
-// ---- The rules, on four pages, opened from the title screen ----
-const rules = { open: false, page: 0 };
+// ---- Rules, shared by the title screen and the match ----
+const rules = { open: false, page: 0, scroll: 0 };
 const ROYAL_RULE = tr('Uy quyền Vua: Hủy đòn, Đổi ý, Mang đi và Hòa giải của quỷ cấp thấp hơn không chạm được tới Vua; chiêu nhắm sẽ nhắm qua Vua sang quỷ khác. Chỉ Vua mới chặn được Vua.', "Royal Authority: a lesser demon's Cancel, Change of mind, Carry off and Reconcile cannot touch a King; an aimed ability passes over him to another demon. Only a King can stop a King.");
 const RULE_PAGES = [
   { title: tr('Mục tiêu và một lượt', "The goal and a turn"), lines: [
@@ -4593,73 +4599,444 @@ const RULE_PAGES = [
     tr('Chuột phải hoặc giữ lâu vào bất kỳ lá nào để xem lớn. Phím: 1–9 đặt lá · Q/W/E đổi chiêu · S đổi lá · A dùng Ấn · Enter lật bài · Esc thoát · M tắt tiếng · F toàn màn hình.', "Right-click or long-press any card to view it large. Keys: 1–9 lay a card · Q/W/E change ability · S swap · A use the Seal · Enter reveal · Esc exit · M mute · F fullscreen."),
   ] },
 ];
-function updateRules() {
-  if (pressed('Escape') || pressed('KeyL') || pressed('Enter')) { rules.open = false; mouse.clicks.length = 0; return; }
-  if (PHONE) { // a finger drags the page up and down
-    if (mouse.down) { if (rules.dragY != null) rules.scroll = Math.max(0, Math.min(rules.maxScroll || 0, (rules.scroll || 0) + (rules.dragY - mouse.y) / (rules.z || 1))); rules.dragY = mouse.y; }
-    else rules.dragY = null;
-  }
-  if (pressed('ArrowRight')) rules.page = Math.min(RULE_PAGES.length - 1, rules.page + 1);
-  if (pressed('ArrowLeft')) rules.page = Math.max(0, rules.page - 1);
-  processClicks();
+// ---- Bound books. Motion is visual only, timed by the fixed UI step. ----
+const bookWidth = 1152, bookTop = 32, paperHeight = 590;
+function openRules() {
+  rules.open = true; rules.scene = scene; rules.pages = RULE_PAGES;
+  openBook(rules);
 }
-function drawRules() {
-  ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 0, W, H);
-  // on a phone the page is drawn larger and the words scroll between the title and the buttons
-  const PZ = PHONE ? Math.min(1.42, (W - 16) / 800) : 1; rules.z = PZ;
-  const w = 800, h = PHONE ? (H - 16) / PZ : 640, x = (W - w) / 2, y = PHONE ? H / 2 - h / 2 : 40, pg = RULE_PAGES[rules.page];
-  if (rules.shown !== rules.page) { rules.shown = rules.page; rules.scroll = 0; }
-  rules.scroll = Math.min(rules.scroll || 0, rules.maxScroll || 0);
-  if (PZ > 1) { ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(PZ, PZ); ctx.translate(-W / 2, -H / 2); }
-  ctx.fillStyle = 'rgba(236,220,186,0.98)'; rrect(x, y, w, h, 14); ctx.fill();
-  ctx.strokeStyle = '#7a5a2a'; ctx.lineWidth = 2; rrect(x + 6, y + 6, w - 12, h - 12, 10); ctx.stroke();
-  text(pg.title, W / 2, y + 44, 30, '#2b1a0e', 'center', 'bold');
-  text(`${rules.page + 1} / ${RULE_PAGES.length}`, x + w - 30, y + 44, 15, '#7a5a2a', 'right', 'italic');
-  let ty = y + 92;
-  const viewB = y + h - 92;
-  if (PHONE) { ctx.save(); ctx.beginPath(); ctx.rect(x + 8, y + 68, w - 16, viewB - y - 68); ctx.clip(); ctx.translate(0, -(rules.scroll || 0)); }
+function drawRules() { drawBook(rules); }
+function openBook(b) {
+  b.page = 0; b.scroll = b.maxScroll = 0;
+  ui.buttons = []; ui.cards = [];
+  b.motion = { kind: 'open', t: 0, duration: 0.64 };
+  mouse.clicks.length = mouse.views.length = 0;
+}
+function turnBook(b, direction) {
+  const page = b.page + direction * (PHONE ? 1 : 2);
+  if (page < 0 || page >= b.pages.length) return;
+  b.motion = { kind: 'turn', t: 0, duration: 0.42, from: b.page, scroll: b.scroll, direction };
+  b.page = page; b.scroll = b.maxScroll = 0;
+  SFX.page();
+}
+function closeBook(b) {
+  b.motion = { kind: 'close', t: 0, duration: 0.26 };
+}
+function updateBook(b, dt) {
+  const motion = b.motion;
+  const skip = hit.size || mouse.clicks.length || mouse.views.length;
+  mouse.views.length = 0;
+  if (motion) motion.t += dt;
+  if (motion && (motion.t >= motion.duration || skip)) {
+    b.motion = null;
+    if (motion.kind === 'close') {
+      if (b === rules) rules.open = false; else scene = 'title';
+      mouse.clicks.length = 0;
+      return;
+    }
+  }
+  if (pressed('Escape') || (b === grim ? pressed('KeyG') : pressed('KeyL') || pressed('Enter'))) closeBook(b);
+  else if (pressed('ArrowLeft')) turnBook(b, -1);
+  else if (pressed('ArrowRight')) turnBook(b, 1);
+  else if (b.motion?.kind !== 'close') processClicks();
+  mouse.clicks.length = 0;
+}
+
+// Decide the gesture from the pointer's path, even between two slow frames.
+// Suppress the synthetic click after a drag so a swipe never selects a demon.
+function readingBook() { return rules.open ? rules : scene === 'grimoire' && !grim.view ? grim : null; }
+let bookDrag = null;
+canvas.addEventListener('pointerdown', e => {
+  const b = readingBook();
+  bookDrag = PHONE && b && e.isPrimary && b.motion?.kind !== 'close' ? { b, ...toLogical(e), scroll: b.scroll } : null;
+});
+function dragPage(e) {
+  if (!bookDrag || bookDrag.b !== readingBook() || !e.isPrimary) return;
+  const { b, x, y, scroll } = bookDrag, p = toLogical(e);
+  const dx = p.x - x, dy = p.y - y;
+  if (Math.hypot(dx, dy) < 16) {
+    // A tap immediately following a swipe can deliver pointerup without a click.
+    if (e.type === 'pointerup' && e.pointerType === 'touch' && !heldOpened) {
+      mouse.clicks.push(p);
+      heldOpened = true; // the shared click handler must not act a second time
+    }
+    return;
+  }
+  heldOpened = true; downAt = 0;
+  if (Math.abs(dy) > Math.abs(dx)) b.scroll = Math.min(b.maxScroll, Math.max(0, scroll - dy));
+  else if (e.type === 'pointerup' && Math.abs(dx) > 80) turnBook(b, dx < 0 ? 1 : -1);
+}
+canvas.addEventListener('pointermove', dragPage);
+canvas.addEventListener('pointerup', dragPage);
+addEventListener('pointercancel', () => { bookDrag = null; });
+addEventListener('pointerup', () => { bookDrag = null; });
+
+// A small, repeatable texture. Layer coarse stains over fine fibres once, off the game RNG.
+let bookGrain;
+function bookTexture() {
+  if (bookGrain) return bookGrain;
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 384;
+  const c = tile.getContext('2d');
+  const pixels = c.createImageData(384, 384);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const v = Math.floor(hashR(i) * 255);
+    pixels.data.set([v, v, v, 255], i);
+  }
+  c.putImageData(pixels, 0, 0);
+  for (const size of [96, 32, 12]) {
+    c.globalAlpha = 0.34;
+    c.drawImage(tile, 0, 0, size, size, 0, 0, 384, 384);
+  }
+  for (let i = 0; i < 420; i++) {
+    c.fillStyle = '#3a1907'; c.globalAlpha = hashR(i + 34) * 0.62;
+    c.beginPath(); c.arc(384 * hashR(i), 384 * hashR(i + 417), 0.3 + hashR(i + 13) ** 5 * 2, 0, 2 * Math.PI); c.fill();
+  }
+  bookGrain = ctx.createPattern(tile, 'repeat');
+  return bookGrain;
+}
+function grainRect(x, y, w, h, alpha) {
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.globalCompositeOperation = 'overlay';
+  ctx.fillStyle = bookTexture(); ctx.fillRect(x, y, w, h); ctx.restore();
+}
+function leather(x, y, w, h) {
+  const g = ctx.createLinearGradient(x, y, x + w * 0.4, y + h);
+  g.addColorStop(0, '#663421'); g.addColorStop(0.5, '#3d1c14'); g.addColorStop(1, '#250e0a');
+  ctx.save();
+  ctx.fillStyle = g; rrect(x, y, w, h, 10); ctx.fill();
+  ctx.clip(); grainRect(x, y, w, h, 0.8);
+  ctx.strokeStyle = '#b58041'; ctx.lineWidth = 2; ctx.strokeRect(x + 6, y + 6, w - 12, h - 12);
+  ctx.setLineDash([2, 4]); ctx.lineWidth = 1; ctx.strokeRect(x + 10, y + 10, w - 20, h - 20);
+  ctx.restore();
+}
+function bookCover(b, w) {
+  const h = paperHeight, cx = w / 2;
+  leather(-21, -17, w + 49, h + 42);
+  const gold = metalBand(0, h);
+  const spine = ctx.createLinearGradient(-20, 0, 19, 0);
+  spine.addColorStop(0, '#190805a8'); spine.addColorStop(0.38, '#edb77340');
+  spine.addColorStop(0.83, '#0a0302ba'); spine.addColorStop(1, '#17050300');
+  ctx.fillStyle = spine; ctx.fillRect(-20, -14, 39, h + 35);
+  ctx.strokeStyle = gold; ctx.lineWidth = 1.8;
+  for (const d of [21, 26, 36]) ctx.strokeRect(d, d, w - 2 * d, h - 2 * d);
+  corners(26, 26, w - 52, h - 52, 1.9, gold);
+  for (const y of [80, 128, h - 128, h - 80]) {
+    ctx.fillStyle = metalBand(y, 12); ctx.fillRect(-18, y, 34, 12);
+  }
+  spaced(TITLE.toUpperCase(), cx, 83, 18, gilt, 0.32, 'center');
+  text(b === rules ? tr('Luật chơi', "Rules") : tr('Sách Grimoire', "The Grimoire"), cx, 149, 55, metalBand(117, 60), 'center', 'bold');
+  atPlate(cx, 328, 0, 1, () => {
+    sunburst(158, '#c68c46', 0, 48);
+    oval(0, 0, 112, 112, gold, 2, '#341712');
+    dial(110, 0);
+    etch('M0 -77 L67 39 H-67 Z M0 77 L-67 -39 H67 Z', null, gilt, 3);
+    etch('M-36 0 Q0 -31 36 0 Q0 31 -36 0 Z', null, gilt, 2);
+    oval(0, 0, 10, 10, gilt, 2, '#9b3920'); oval(0, 0, 3, 8, null, 0, gilt);
+  });
+  flourish(cx, 498, 116, gilt);
+  text(b === grim ? tr('72 linh hồn của Solomon', "The 72 spirits of Solomon") : tr('Giờ Của Kẻ Sa Ngã', "A duel of the Goetia"), cx, 533, 24, gilt, 'center', 'italic');
+}
+const rubric = '#812b1a', bronze = '#865423';
+function paper(w, left) {
+  const h = paperHeight;
+  ctx.save();
+  if (left) { ctx.translate(w, 0); ctx.scale(-1, 1); }
+  // The end boards and individual gilded leaves below the top sheet.
+  leather(PHONE ? -20 : 0, -17, w + (PHONE ? 48 : 28), h + 42);
+  for (let i = 7; i > 0; i--) {
+    ctx.fillStyle = i % 2 ? '#9e6f39' : '#e9c788';
+    ctx.fillRect(0, i, w + 2 * i, h + i * 0.85);
+  }
+  const wash = ctx.createRadialGradient(w * 0.46, 265, 45, w / 2, h / 2, Math.hypot(w, h) / 2);
+  wash.addColorStop(0, '#f5e4bb'); wash.addColorStop(0.76, '#ecd3a0'); wash.addColorStop(1, '#c29359');
+  ctx.fillStyle = wash; ctx.fillRect(0, 0, w, h);
+  grainRect(0, 0, w, h, 0.5);
+  const crease = ctx.createLinearGradient(0, 0, w, 0);
+  for (const [k, c] of [[0, '#361506ce'], [0.012, '#61310f72'], [0.057, '#76411617'], [0.12, '#ffffe622'], [0.84, '#fffde300'], [0.988, '#b57b321d'], [1, '#61280369']]) crease.addColorStop(k, c);
+  ctx.fillStyle = crease; ctx.fillRect(0, 0, w, h);
+  const edge = ctx.createLinearGradient(0, 0, 0, h);
+  for (const [k, c] of [[0, '#7f411e67'], [0.02, '#eda95a15'], [0.93, '#eda95a00'], [1, '#77401b50']]) edge.addColorStop(k, c);
+  ctx.fillStyle = edge; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#8d5c2a91'; ctx.lineWidth = 1;
+  ctx.strokeRect(21, 15, w - 40, h - 30);
+  corners(21, 15, w - 40, h - 30, 0.6, bronze);
+  ctx.restore();
+}
+function heading(b, pg, index, w, left) {
+  const cx = w / 2, x = left ? 74 : w - 74;
+  const series = b === rules ? tr('Luật chơi', "Rules").toUpperCase() : tr('SÁCH GRIMOIRE  ·  ARS GOETIA', "THE GRIMOIRE  ·  ARS GOETIA");
+  spaced(series, cx, 36, PHONE ? 22 : 13, rubric, 0.22, 'center', 'bold');
+  text(pg.title, cx, PHONE ? 78 : 67, fitSize(pg.title, w - 220, PHONE ? 42 : 31, 'bold'), ink, 'center', 'bold');
+  atPlate(cx, PHONE ? 110 : 93, 0, PHONE ? 1 : 0.76, () => flourish(0, 0, w * 0.41, bronze));
+  atPlate(x, 0, 0, PHONE ? 1.36 : 1, () => {
+    etch('M-19 -10 H23 V78 L2 65 -19 78Z', '#49190050', null);
+    etch('M-21 -14 H21 V73 L0 60 -21 73Z', '#792219', '#4e180e', 1);
+    etch('M-17 -12 V65 L0 55 17 65 V-12', null, gilt, 1);
+    text(String(index + 1), 0, 28, 25, ivory, 'center', 'bold');
+  });
+}
+function ruleText(pg, w, scroll) {
+  const x = PHONE ? 84 : 48, width = w - x * 2;
+  const top = PHONE ? 135 : 113, bottom = PHONE ? 520 : 562;
+  const size = PHONE ? 29 : pg.table || pg.list ? 17 : 18;
+  const lh = PHONE ? 38 : pg.list ? 21 : size + 5;
+  let y = top;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x - 12, top - 8, width + 24, bottom - top + 12); ctx.clip();
+  ctx.translate(0, -scroll);
   if (pg.table) {
-    pg.table.forEach(([r, t], i) => { const cx = x + 70 + (i % 2) * 330, cy = ty + Math.floor(i / 2) * 30; text(r, cx, cy, 17, '#2b1a0e', 'left', 'bold'); text(t, cx + 120, cy, 17, '#4a3018', 'left'); });
-    ty += Math.ceil(pg.table.length / 2) * 30 + 20;
+    const row = PHONE ? 46 : 25;
+    pg.table.forEach(([name, time]) => {
+      const cy = y + row / 2, pad = PHONE ? 100 : 32;
+      text(name, x + pad, cy, size, rubric, 'left', 'bold');
+      const a = x + pad + ctx.measureText(name).width + 12;
+      text(time, w - x - pad, cy, size, ink, 'right');
+      const end = w - x - pad - ctx.measureText(time).width - 12;
+      ctx.save(); ctx.strokeStyle = '#955b32a6'; ctx.lineWidth = 1.5; ctx.setLineDash([1, 5]);
+      ctx.beginPath(); ctx.moveTo(a, cy + 3); ctx.lineTo(end, cy + 3); ctx.stroke(); ctx.restore();
+      y += row;
+    });
+    y += PHONE ? 26 : 15;
   }
   if (pg.steps) {
-    const n = pg.steps.length, bw = 120, gap = 22, sx = W / 2 - (n * bw + (n - 1) * gap) / 2;
-    pg.steps.forEach((st, i) => {
-      const bx = sx + i * (bw + gap);
-      ctx.fillStyle = '#6e1a14'; rrect(bx, ty, bw, 48, 8); ctx.fill();
-      wrapText(st, bx + bw / 2, ty + (st.length > 10 ? 16 : 24), bw - 12, 15, '#f4e6c8', 17, 'center', 'bold');
-      if (i < n - 1) { ctx.fillStyle = '#7a5a2a'; ctx.beginPath(); ctx.moveTo(bx + bw + 5, ty + 16); ctx.lineTo(bx + bw + gap - 5, ty + 24); ctx.lineTo(bx + bw + 5, ty + 32); ctx.fill(); }
+    const row = PHONE ? 46 : 34;
+    pg.steps.forEach((step, i) => {
+      const cy = y + row / 2;
+      oval(x + width * 0.19, cy, row * 0.39, row * 0.39, bronze, 1, rubric);
+      text(String(i + 1), x + width * 0.19, cy, size, ivory);
+      text(step, x + width * 0.19 + row, cy, size + 2, ink, 'left', 'bold');
+      y += row;
     });
-    ty += 80;
+    y += 22;
   }
   if (pg.list) {
-    const rh = Math.max(...pg.list.map(([, d]) => wrapLines(d, 320, 14).length)) * 17 + 28; // rows as tall as the longest entry
-    pg.list.forEach(([n, d], i) => { const cx = x + 50 + (i % 2) * 345, cy = ty + Math.floor(i / 2) * rh; text(n, cx, cy, 16, '#6e1a14', 'left', 'bold'); wrapText(phoneWords(d), cx, cy + 19, 320, 14, '#4a3018', 17); });
-    ty += Math.ceil(pg.list.length / 2) * rh + 8;
+    const col = width / 2, fs = PHONE ? 26 : 15;
+    for (let i = 0; i < pg.list.length; i += 2) {
+      let height = 0;
+      pg.list.slice(i, i + 2).forEach(([name, description], j) => {
+        const cx = x + col * j + 3;
+        text(name, cx, y + fs * 0.55, fs + 1, rubric, 'left', 'bold');
+        const lines = wrapText(phoneWords(description), cx, y + fs * 1.82, col - 16, fs, ink, fs + 3);
+        height = Math.max(height, lines + fs + (PHONE ? 18 : 9));
+      });
+      y += height;
+    }
+    y += 8;
   }
   if (pg.statuses) {
     const ds = [['courage', tr('Dũng cảm', "Courage"), tr('mỗi đòn nhận vào giảm đi', "each blow taken is reduced")], ['fear', tr('Sợ hãi', "Fear"), tr('mỗi đòn đánh ra yếu đi', "each blow dealt is weaker")], ['wound', tr('Vết thương', "Wound"), tr('mất 1 máu cuối mỗi lượt', "lose 1 HP at the end of each turn")], ['sick', tr('Bệnh', "Sickness"), tr('hồi máu chỉ còn một nửa', "healing is halved")]];
-    ds.forEach(([k, n, d], i) => { const cx = x + 70 + (i % 2) * 330, cy = ty + Math.floor(i / 2) * 34; drawStatus(k, cx, cy, 10); text(n, cx + 20, cy, 17, '#2b1a0e', 'left', 'bold'); text(d, cx + 20 + (n.length > 6 ? 100 : 80), cy, 15, '#4a3018', 'left'); });
-    ty += 90;
+    for (const [key, name, desc] of ds) {
+      const cy = y + lh;
+      drawStatus(key, x + 30, cy, size * 1.04);
+      text(name, x + 82, cy - lh / 2, size + 2, rubric, 'left', 'bold');
+      text(desc, x + 82, cy + lh / 2, size, ink, 'left');
+      y += lh * 2 + 12;
+    }
+    y += 14;
   }
-  for (const l of pg.lines) {
-    ctx.fillStyle = '#6e1a14'; ctx.beginPath(); ctx.arc(x + 54, ty, 4, 0, Math.PI * 2); ctx.fill();
-    ty += wrapText(phoneWords(l), x + 70, ty, w - 120, pg.list ? 16 : 18, '#2b1a0e', pg.list ? 22 : 25) + (pg.list ? 8 : 11);
+  const indent = PHONE ? 34 : 20;
+  for (const line of pg.lines) {
+    atPlate(x + 4, y + lh * 0.45, 0, size / 18, () => etch('M0 -6 L4 0 0 6 -4 0Z', rubric, null));
+    y += wrapText(phoneWords(line), x + indent, y + lh * 0.48, width - indent, size, ink, lh) + (PHONE ? 17 : 8);
   }
-  if (PHONE) {
+  if (!PHONE && bottom - y > 65) {
+    atPlate(w / 2, (y + bottom) / 2, 0, 1, () => {
+      const r = Math.min(58, (bottom - y) / 2 - 5);
+      dial(r, 0, bronze);
+      drawSigil(pg.statuses ? 'paimon' : 'bael', 0, 0, r * 0.65, rubric);
+    });
+  }
+  ctx.restore();
+  const max = Math.max(0, y - bottom);
+  if (PHONE && max > 0) {
+    const more = scroll < max - 2;
+    if (more) {
+      const fade = ctx.createLinearGradient(0, bottom - 28, 0, bottom + 5);
+      fade.addColorStop(0, '#efd8a800'); fade.addColorStop(1, '#efd8a8');
+      ctx.fillStyle = fade; ctx.fillRect(x - 8, bottom - 28, width + 16, 34);
+    }
+    text(more ? tr('▼ kéo để xem tiếp', '▼ drag to read on') : tr('▲ kéo lên', '▲ drag up'), w / 2, 550, 23, rubric, 'center', 'italic');
+    ctx.fillStyle = '#84502945'; ctx.fillRect(w - 56, top, 6, bottom - top);
+    const scale = (bottom - top) / (bottom - top + max);
+    ctx.fillStyle = rubric; ctx.fillRect(w - 56, top + scroll * scale, 6, (bottom - top) * scale);
+  }
+  return max;
+}
+function spiritPortrait(id, x, y, r) {
+  const king = D[id].tier === 3;
+  ctx.save(); ctx.translate(x, y);
+  if (ART[id]) {
+    ctx.save();
+    oval(0, 0, r, r, null); ctx.clip();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(ART[id], -r, -r, 2 * r, 2.4 * r);
     ctx.restore();
-    rules.maxScroll = Math.max(0, ty - viewB + 6);
-    if (rules.maxScroll > 0) { // a hint that there is more below (or above)
-      const more = (rules.scroll || 0) < rules.maxScroll - 2;
-      if (more) { const g = ctx.createLinearGradient(0, viewB - 40, 0, viewB); g.addColorStop(0, 'rgba(236,220,186,0)'); g.addColorStop(1, 'rgba(236,220,186,1)'); ctx.fillStyle = g; ctx.fillRect(x + 8, viewB - 40, w - 16, 40); }
-      text(more ? tr('▼ kéo để xem tiếp', '▼ drag to read on') : tr('▲ kéo lên', '▲ drag up'), x + w - 30, viewB + 8, 15, '#7a5a2a', 'right', 'italic');
+    oval(0, 0, r, r, ink, 1.5);
+    oval(0, 0, r + 4, r + 4, bronze, 1);
+    ctx.translate(r * 0.72, r * 0.65);
+    r *= 0.37;
+  } else {
+    dial(r, 0, bronze);
+    r *= 0.77;
+  }
+  if (king) oval(0, 0, r + 2, r + 2, gilt, 2, '#4b2410');
+  drawSigil(id, 0, 0, r, king ? '#ffd77d' : rubric);
+  ctx.restore();
+}
+function spiritEntries(pg, w, x0, active) {
+  const hint = PHONE ? tr('Chạm một ấn để mở trang của nó. Ấn vàng là các vị Vua.', "Tap a seal to open its page. Gold seals are the Kings.")
+    : tr('Bấm một ấn để mở trang của nó. Ấn vàng là các vị Vua.', "Click a seal to open its page. Gold seals are the Kings.");
+  const rows = PHONE || pg.ids.length < 3 ? 1 : 2;
+  const first = Math.ceil(pg.ids.length / rows), rh = (PHONE ? 380 : 420) / rows;
+  pg.ids.forEach((id, i) => {
+    const row = i < first ? 0 : 1, n = row ? pg.ids.length - first : first;
+    const width = (w - (PHONE ? 140 : 80)) / n;
+    const x = w / 2 + (i - row * first - (n - 1) / 2) * width, y = (PHONE ? 138 : 110) + row * rh;
+    const def = D[id], num = GOETIA_ORDER.indexOf(id);
+    const box = { id: 'g' + num, x: x0 + x - width / 2, y: bookTop + y, w: width, h: rh };
+    const hover = active && mouse.x >= box.x && mouse.x < box.x + width && mouse.y >= box.y && mouse.y < box.y + rh;
+    const r = Math.min(width * 0.37, rh * 0.31), cy = y + rh * 0.37;
+    if (hover) {
+      oval(x, cy, r + 10, r + 10, rubric, 2, '#9c40271c');
+    }
+    spiritPortrait(id, x, cy, r);
+    const label = (num + 1) + '. ' + def.name;
+    text(label, x, y + rh * 0.81, fitSize(label, width - 5, PHONE ? 32 : 23, 'bold'), hover ? rubric : ink, 'center', 'bold');
+    text(def.rank, x, y + rh * 0.93, fitSize(def.rank, width - 6, PHONE ? 24 : 17, 'italic'), rubric, 'center', 'italic');
+    if (active) ui.buttons.push({ ...box, quiet: true, fn: () => {
+      grim.sel = num; grim.view = { card: { uid: 980, id }, info: {}, grim: true }; SFX.view();
+    } });
+  });
+  const footer = !PHONE && x0 < W / 2 ? tr('72 linh hồn của Solomon', "The 72 spirits of Solomon") : hint;
+  text(footer, w / 2, 551, PHONE ? 23 : 16, bronze, 'center', 'italic');
+}
+function drawLeaf(b, index, x, w, left, active) {
+  ctx.save(); ctx.translate(x, bookTop);
+  paper(w, left);
+  const pg = b.pages[index];
+  if (pg) {
+    heading(b, pg, index, w, left);
+    if (b === grim) spiritEntries(pg, w, x, active);
+    else {
+      const max = ruleText(pg, w, b.scroll);
+      if (active && PHONE) b.maxScroll = max;
+    }
+  } else {
+    // The unnumbered endpaper opposite the last odd page.
+    drawSummoningCircle(w / 2, 260, 188, 0, 1, '97,47,17');
+    spaced(TITLE.toUpperCase(), w / 2, 500, 18, rubric, 0.3, 'center');
+  }
+  ctx.restore();
+}
+function drawSpread(b, page, active, opening = 1) {
+  const w = PHONE ? bookWidth : bookWidth / 2;
+  const spine = (W - w) / 2 + (PHONE ? 0 : w * opening / 2);
+  const swing = PHONE ? 1 - opening : Math.cos(opening * Math.PI);
+  drawLeaf(b, page + (PHONE ? 0 : 1), spine, w, false, active);
+  if (opening < 1) {
+    const g = ctx.createLinearGradient(spine, 0, spine + w, 0);
+    g.addColorStop(0, '#230e05aa'); g.addColorStop(1, '#230e0500');
+    ctx.save(); ctx.fillStyle = g; ctx.globalAlpha = Math.sin(opening * Math.PI);
+    ctx.fillRect(spine, bookTop, w, paperHeight); ctx.restore();
+  }
+  ctx.save(); ctx.translate(spine, bookTop + paperHeight / 2);
+  ctx.transform(Math.abs(swing), -0.045 * Math.sin(opening * Math.PI), 0, 1, 0, 0);
+  if (swing > 0) {
+    ctx.translate(0, -paperHeight / 2);
+    bookCover(b, w);
+  } else if (!PHONE) {
+    ctx.translate(-spine, -bookTop - paperHeight / 2);
+    drawLeaf(b, page, spine - w, w, true, active);
+  }
+  ctx.restore();
+}
+function bookSnapshot() {
+  const sheet = document.createElement('canvas');
+  sheet.width = W; sheet.height = H;
+  sheet.getContext('2d').drawImage(canvas, 0, 0, W, H);
+  return sheet;
+}
+function curlPage(b, m, p) {
+  // Capture both faces only once per turn. Each strip follows a bent sheet,
+  // changing from recto to verso where its projected direction reverses.
+  if (!m.old) {
+    b.scroll = m.scroll; drawSpread(b, m.from, false); m.old = bookSnapshot();
+    b.scroll = 0; drawSpread(b, b.page, false); m.next = bookSnapshot();
+  }
+  const dir = m.direction, w = PHONE ? bookWidth : bookWidth / 2;
+  const spine = W / 2 - (PHONE ? dir * w / 2 : 0);
+  ctx.drawImage(m.next, 0, 0, W, H);
+  if (!PHONE) {
+    const x = dir > 0 ? 0 : W / 2;
+    ctx.drawImage(m.old, x, 0, W / 2, H, x, 0, W / 2, H);
+  }
+  const angle = Math.PI * p, lift = Math.sin(angle);
+  const edge = w * (PHONE ? (1 + Math.cos(angle)) / 2 : Math.cos(angle));
+  const shadow = ctx.createLinearGradient(spine + dir * edge, 0, spine + dir * (edge + 150), 0);
+  shadow.addColorStop(0, '#270e0599'); shadow.addColorStop(1, '#270e0500');
+  ctx.save(); ctx.globalAlpha = lift; ctx.fillStyle = shadow;
+  ctx.fillRect(spine + dir * edge, bookTop, dir * 150, paperHeight); ctx.restore();
+  const strips = 120;
+  let prev = 0;
+  for (let i = 1; i <= strips; i++) {
+    const u = i / strips, bend = Math.sin(u * Math.PI) * lift;
+    const pos = u * edge + w * 0.23 * bend;
+    const back = pos < prev, start = Math.min(pos, prev), len = Math.abs(pos - prev);
+    const x = spine + dir * start;
+    const face = back ? -dir : dir;
+    const source = spine + face * u * w - (face > 0 ? w / strips : 0);
+    const rise = 34 * bend + 23 * lift * u;
+    const dx = dir > 0 ? x : x - len, dy = bookTop - rise, dh = paperHeight + 1.64 * rise;
+    if (PHONE && back) {
+      ctx.fillStyle = '#ebd5a7'; ctx.fillRect(dx, dy, len + 1, dh);
+    } else {
+      ctx.drawImage(back ? m.next : m.old, source, bookTop, w / strips, paperHeight, dx, dy, len + 1, dh);
+    }
+    const shade = lift * Math.cos(u * Math.PI + angle);
+    ctx.fillStyle = shade > 0 ? `rgba(255,246,213,${shade * 0.42})` : `rgba(54,25,8,${-shade * 0.37})`;
+    ctx.fillRect(dx, dy, len + 0.5, dh);
+    prev = pos;
+  }
+}
+function bookControls(b) {
+  const step = PHONE ? 1 : 2, total = b.pages.length;
+  const count = b.page + 1 + (step === 2 && b.page + 1 < total ? '–' + (b.page + 2) : '') + ' / ' + total;
+  const y = 676, size = PHONE ? 30 : 21;
+  for (const dir of [-1, 1]) {
+    const prev = dir < 0, enabled = prev ? b.page > 0 : b.page + step < total;
+    const label = prev ? tr('Trang trước', "Previous page") : tr('Trang sau', 'Next page');
+    const cx = W / 2 + dir * (PHONE ? 432 : 410), x = cx - 148;
+    const hover = mouse.x >= x && mouse.x <= x + 296 && mouse.y > 640;
+    const color = enabled ? hover ? ivory : gilt : '#a48a6a';
+    text(label, cx, y, size, color, 'center', 'bold');
+    atPlate(cx + dir * (PHONE ? 122 : 87), y, prev ? Math.PI : 0, PHONE ? 1.4 : 1, () => {
+      etch('M-16 0 H14 M3 -10 L14 0 3 10', null, color, 2);
+    });
+    if (enabled) {
+      const fn = () => turnBook(b, dir);
+      ui.buttons.push({ id: prev ? 'rprev' : 'rnext', x, y: 640, w: 296, h: 76, fn, quiet: true });
+      ui.buttons.push({ id: prev ? 'edgeL' : 'edgeR', x: prev ? 26 : 1178, y: bookTop, w: 76, h: paperHeight, fn, quiet: true });
     }
   }
-  ui.buttons = [];
-  button('rprev', tr('Trang trước', "Previous page"), x + 40, y + h - 70, 170, 46, () => { rules.page = Math.max(0, rules.page - 1); }, { size: 17, disabled: rules.page === 0 });
-  button('rclose', tr('Đóng (Esc)', "Close (Esc)"), W / 2 - 85, y + h - 70, 170, 46, () => { rules.open = false; }, { size: 17 });
-  button('rnext', tr('Trang sau', 'Next page'), x + w - 210, y + h - 70, 170, 46, () => { rules.page = Math.min(RULE_PAGES.length - 1, rules.page + 1); }, { size: 17, disabled: rules.page === RULE_PAGES.length - 1 });
-  if (PZ > 1) { ctx.restore(); for (const b of ui.buttons) { b.x = W / 2 + (b.x - W / 2) * PZ; b.y = H / 2 + (b.y - H / 2) * PZ; b.w *= PZ; b.h *= PZ; } }
+  const close = b === rules ? noKeys(tr('Đóng (Esc)', "Close (Esc)")) : PHONE ? tr('‹  Quay lại', "‹  Back") : tr('‹  Quay lại (Esc)', "‹  Back (Esc)");
+  text(count, W / 2 - 109, y, size, ivory, 'center', 'italic');
+  atPlate(W / 2 - 16, y, 0, 1, () => etch('M0 -10 L4 0 0 10 -4 0 Z', gilt, null));
+  text(close, W / 2 + 99, y, size, mouse.x > 640 && mouse.x < 850 && mouse.y > 640 ? ivory : gilt);
+  ui.buttons.push({ id: b === grim ? 'back' : 'rclose', x: 640, y: 640, w: 210, h: 76, fn: () => closeBook(b) });
+}
+function drawBook(b) {
+  ui.buttons = []; ui.cards = [];
+  if (!tableCanvas) buildTable();
+  ctx.drawImage(tableCanvas, 0, 0, W, H);
+  ctx.fillStyle = '#0d0605a3'; ctx.fillRect(0, 0, W, H);
+  const m = b.motion;
+  if (m?.kind === 'turn') curlPage(b, m, m.t / m.duration);
+  else {
+    const t = !m ? 1 : m.kind === 'open' ? Math.max(0, (m.t - 0.1) / (m.duration - 0.1)) : 1 - m.t / m.duration;
+    drawSpread(b, b.page, !m, t * t * (3 - 2 * t));
+  }
+  if (m?.kind !== 'close') bookControls(b);
+  if (!PHONE && b === grim) drawSpeaker(1252, 28, muted);
 }
 
 // The settings panel: two sliders, dragged or clicked, and the arrow keys for the chosen one.
@@ -4957,6 +5334,7 @@ function step() {
   if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); }
   if (pressed('KeyF')) { goFullscreen(); hit.delete('KeyF'); }
   scenes[scene].update(STEP); hit.clear();
+  if (rules.open && scene !== rules.scene) rules.open = false;
   if (!CHEAP) music.tick();
 }
 let last, acc = 0, ALPHA = 1;
