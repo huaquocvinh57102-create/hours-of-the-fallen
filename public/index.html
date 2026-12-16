@@ -1433,7 +1433,251 @@ function drawSpirit(id, cx, cy, r, t = 0) {
   }
   ctx.restore();
 }
+// Copperplate artwork in local coordinates. Paths are built only by a drawing client.
+const gallery = params.get('vfx') === 'gallery';
+const oldFx = params.get('vfx') === 'old' || (gallery && params.has('legacy'));
+const ink = '#251411', gilt = '#edbf72', ivory = '#fff0c5';
+const plates = new Map();
+function etch(d, fill, edge = ink, width = 2) {
+  if (!plates.has(d)) plates.set(d, new Path2D(d));
+  const path = plates.get(d);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(path); }
+  if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = width; ctx.stroke(path); }
+  return path;
+}
+function oval(x, y, rx, ry, edge, width = 2, fill, angle = 0) {
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, angle, 0, 2 * Math.PI);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = width; ctx.stroke(); }
+}
+function spokes(n, angle, draw) {
+  ctx.save(); ctx.rotate(angle);
+  for (let i = 0; i < n; i++) { draw(i); ctx.rotate(2 * Math.PI / n); }
+  ctx.restore();
+}
+function hatch(path, color = ink) {
+  ctx.save(); ctx.clip(path); ctx.globalAlpha *= .48;
+  ctx.beginPath();
+  for (let i = -24; i < 180; i += 6) { ctx.moveTo(i, -70); ctx.lineTo(i - 100, 70); }
+  ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.stroke(); ctx.restore();
+}
+const marks = {
+  courage: 'M0 -46 Q18 -35 40 -35 Q43 20 0 47 Q-43 20 -40 -35 Q-18 -35 0 -46Z',
+  fear: 'M-49 0 Q0 -60 49 0 Q0 60 -49 0Z',
+  wound: 'M0 -48 C-6 -26 -34 -5 -34 12 A34 34 0 0 0 34 12 C34 -5 6 -26 0 -48Z',
+  sick: 'M-21 42 L-23 26 Q-40 24 -40 -7 C-40 -58 40 -58 40 -7 Q40 24 23 26 L21 42Z',
+  unbuff: 'M0 -48 Q7 -8 43 0 Q7 7 0 48 Q-7 7 -43 0 Q-7 -8 0 -48Z'
+};
+function engravedStatus(key, x, y, r) {
+  const large = r >= 24, skull = key === 'sick' || key === 'sickfear';
+  const d = marks[key] || marks[skull ? 'sick' : 'unbuff'];
+  ctx.save(); ctx.translate(x,y); ctx.scale(r/50,r/50); ctx.lineJoin = 'round';
+  const c = ST_COL[key] || ivory;
+  etch(d, null, ivory, large ? 6 : 10);
+  const path = etch(d, c, ink, large ? 4 : 6);
+  if (large) {
+    hatch(path);
+    ctx.save(); ctx.scale(.89,.89); etch(d,null,ivory,1.6); ctx.restore();
+  }
+  if (key === 'courage') {
+    etch('M0 -36 L6 -10 25 -8 6 -3 0 32 -6 -3 -25 -8 -6 -10Z',ink);
+    if (large) etch('M-28 -24 Q-26 2 -14 12 M28 -24 Q26 2 14 12 M-26 -26 L-10 -30 M26 -26 L10 -30',null,ink);
+  } else if (key === 'fear' || key === 'sickfear') {
+    if (skull) { ctx.translate(0,-4); ctx.scale(.72,.72); etch(marks.fear,ivory); }
+    oval(0,0,20,24,ink,3,ink);
+    etch('M0 -19 Q14 0 0 19 Q-14 0 0 -19Z',ivory);
+    if (!skull) etch('M-25 -26 L-32 -38 M0 -33 V-47 M25 -26 L32 -38 M0 33 V47',null,ink,large ? 4 : 8);
+  } else if (skull) {
+    for (const s of [-1,1]) oval(s*17,-3,12,14,null,0,ink,s*.32);
+    etch('M0 6 L-6 20 H6Z M-8 44 V29 H-5 V44 M8 44 V29 H5 V44',ink);
+    if (large) etch('M-9 -38 L1 -30 -5 -26 4 -19',null,ink);
+  } else if (key === 'wound') {
+    etch('M-5 -19 Q-36 13 -13 27 Q-20 12 -5 -19Z',ivory,null);
+  } else {
+    for (const s of [-1,1]) oval(29*s,29*s,8,8,ink,3,gilt);
+  }
+  ctx.restore();
+}
+function engravedAura(st,x,y,w,h) {
+  ctx.save(); ctx.translate(x,y);
+  ['courage','fear','sick','wound'].forEach((key,i) => {
+    if (i < 2 ? !stActive(st[key]) : !(st[key]?.left > 0)) return;
+    ctx.save(); ctx.translate(i%2 ? w : 0,i>1 ? h : 0);
+    ctx.scale(i%2 ? -1 : 1,i>1 ? -1 : 1);
+    ctx.globalAlpha = .78 + .2*Math.sin(state.t*3+i);
+    etch('M0 32 V9 Q0 0 9 0 H99 M5 21 V10 Q5 5 10 5 H54 M62 5 H74',null,ST_COL[key],2);
+    etch('M0 -5 L5 0 0 5 -5 0Z',ST_COL[key]);
+    ctx.restore();
+  });
+  ctx.restore();
+}
+const elementMarks = {
+  fire: 'M-5 46 C-53 29 -31 -8 -23 -15 Q-25 0 -15 4 C-20 -18 9 -30 1 -56 Q29 -30 18 -4 L32 -18 Q51 29 7 46 Q24 22 3 4 Q-17 25 -5 46Z',
+  water: 'M-51 27 C-21 29 -41 -49 15 -39 Q50 -33 40 -3 Q24 -27 10 -3 C-5 22 31 29 50 14 Q18 58 -51 27Z',
+  earth: 'M-50 33 L-31 -10 -19 1 0 -45 23 -2 34 -15 51 33Z M-21 33 L0 -44 3 33 M21 33 L32 -12',
+  wind: 'M-55 -15 H18 C53 -15 28 -51 12 -29 Q20 -58 44 -38 Q65 -8 21 -5Z M-45 3 H29 Q60 4 49 -20 Q75 9 31 13Z M-35 19 H8 C48 19 17 63 0 37 Q22 44 17 29Z',
+  thunder: 'M5 -48 H38 L7 -9 H30 L-26 53 -9 8 H-33Z',
+  light: 'M0 -55 L9 -20 32 -32 20 -9 55 0 20 9 32 32 9 20 0 55 -9 20 -32 32 -20 9 -55 0 -20 -9 -32 -32 -9 -20Z',
+  dark: 'M13 -46 A47 47 0 1 0 44 20 A41 41 0 0 1 13 -46Z',
+  void: 'M0 -51 L40 0 0 51 -40 0Z M0 -27 L-19 0 0 27 19 0Z'
+};
+const tarnish = {'#7fc8ff':'#90b4bc','#ffe94a':'#e9b956','#7fe0f0':'#89b9b6','#ff5a3a':'#da6141','#c8f0e0':'#b1c6af'};
+function engravedFx(f,p) {
+  const c = tarnish[f.c] || f.c || gilt, fade = 1-p, hit = Math.min(1,p*6), e = 1-fade*fade;
+  const r = f.r || 90, point = f.k === 'ghost' ? ROW_POS(f.s) : f.p;
+  ctx.save(); ctx.lineJoin = 'round';
+  ctx.globalAlpha = Math.min(hit,fade*2.4);
+  if (point) ctx.translate(point.x,point.y);
+  switch (f.k) {
+    case 'bolt': case 'mote': case 'card': {
+      const shot = f.k === 'bolt', card = f.k === 'card', t = shot ? p*p : p;
+      const arc = Math.sin(p*Math.PI);
+      ctx.translate(lerp(f.a.x,f.b.x,t)+(f.wob||0)*arc,lerp(f.a.y,f.b.y,t)-arc*(shot?60:card?80:0));
+      ctx.globalAlpha = card && f.fade ? fade : Math.min(1,p*9);
+      if (f.element) {
+        ctx.scale(.29,.29);
+        etch(elementMarks[f.element],c,ivory,4);
+      } else if (card) {
+        ctx.rotate(arc*.38); ctx.scale(1+arc*.3,1+arc*.3);
+        etch('M-26 -35 H26 V35 H-26Z',ink,gilt);
+        drawCard({uid:0,id:'seal'},-23,-32,46,{faceDown:true});
+      } else {
+        ctx.rotate(Math.atan2(f.b.y-f.a.y,f.b.x-f.a.x)); ctx.scale(r/12,r/12);
+        etch('M-46 0 L-5 -11 16 0 -5 11Z',c,shot?ink:ivory,2);
+        etch('M-30 0 L0 -5 10 0 0 5Z',ivory,null);
+      }
+      break;
+    }
+    case 'zap': {
+      const dx=f.b.x-f.a.x, dy=f.b.y-f.a.y;
+      ctx.translate(f.a.x,f.a.y); ctx.rotate(Math.atan2(dy,dx));
+      ctx.beginPath(); ctx.moveTo(0,0);
+      for(let i=1;i<=10;i++){
+        const x=Math.hypot(dx,dy)*i/10, y=i===10?0:(hashR(i+13*Math.floor(f.t*15))-.5)*45;
+        ctx.lineTo(x,y);
+        if(i%3===0){ctx.lineTo(x-6,y*2);ctx.lineTo(x+24,y*3);ctx.moveTo(x,y);}
+      }
+      for(const [w,color] of [[10,ink],[7,c],[2,ivory]]){ctx.strokeStyle=color;ctx.lineWidth=w;ctx.stroke();}
+      break;
+    }
+    case 'shock': case 'ring': case 'implode': {
+      const inward=f.k==='implode', radius=r*(inward?1-p*p:f.k==='ring'?.24+.86*p:e);
+      oval(0,0,radius,radius,ink,7*fade+2);
+      oval(0,0,radius,radius,c,5*fade+1);
+      oval(0,0,radius*.91,radius*.91,ivory,1.4);
+      spokes(inward?12:24,p*(inward?-2:.35),i=>{
+        ctx.save(); ctx.translate(radius,0);
+        if(i%3===0) etch('M-6 0 L2 -4 16 0 2 4Z',ivory,ink,1);
+        else etch('M-4 0 H7',null,c);
+        ctx.restore();
+      });
+      if(f.element){
+        const scale=f.big*(.25+.85*hit+.08*p);
+        ctx.scale(scale,scale);
+        const mark=elementMarks[f.element];
+        etch(mark,null,ink,8); hatch(etch(mark,c,ivory,2.5));
+      }
+      break;
+    }
+    case 'hex': case 'runes': {
+      const w=(f.w||460)/2, h=68+28*hit;
+      oval(0,0,w,h,ink,7,c+'33'); oval(0,0,w,h,c,3); oval(0,0,w-9,h-7,gilt,1);
+      if(f.k==='hex'){
+        for(let i=-3;i<=3;i++){
+          ctx.save();ctx.translate(i*w/4,0);ctx.scale(i?.51:1.24,i?.64:1.24);
+          hatch(etch(marks.courage,ink,c,4),gilt);
+          etch('M0 -26 V26 M-20 -7 H20',null,ivory,4);ctx.restore();
+        }
+      } else spokes(12,0,i=>{
+        const a=i*Math.PI/6+p;
+        ctx.save();ctx.rotate(-i*Math.PI/6);ctx.translate(w*Math.cos(a),h*Math.sin(a));
+        oval(0,0,15,15,gilt,2,ink);
+        etch(i%2?'M0 -11 V11 M-8 -5 L0 3 8 -5':'M0 -10 L7 0 0 10 -7 0Z',null,ivory);
+        ctx.restore();
+      });
+      break;
+    }
+    case 'eye':
+      spokes(16,0,i=>etch(i%2?'M69 0 H81':'M69 0 H95',null,gilt,3));
+      ctx.scale(1.35,1.28*Math.sin(p*Math.PI)); etch(marks.fear,ivory,ink,4);
+      oval(0,0,23,26,ink,3,c);
+      spokes(20,p,()=>etch('M12 0 H21',null,ink,1.3));
+      oval(0,0,9,23,null,0,ink);oval(-6,-9,4,4,null,0,ivory);break;
+    case 'ghost': case 'cloud': {
+      const veil=f.k==='ghost';
+      ctx.save(); ctx.globalAlpha*=.58;
+      for(let i=0;i<9;i++){
+        ctx.save();ctx.translate((i-4)*(veil?68:20)*(.5+.5*e),Math.sin(i*4+p*4)*15-20*p);
+        ctx.scale(veil?1.6:.72,veil?2:.72);
+        hatch(etch('M-43 44 Q-17 24 -34 -8 C-53 -63 45 -69 32 -12 Q18 17 46 43 Q9 22 0 53 Q-12 23 -43 44Z',veil?'#271e2e':c,veil?'#96878d':ink),ivory);
+        ctx.restore();
+      }
+      ctx.restore();
+      if (f.status) engravedStatus(f.status,0,0,26);
+      break;
+    }
+    case 'spikes':
+      ctx.translate(0,-SH/2);ctx.scale(1,hit);
+      for(let i=-6;i<=6;i++){
+        ctx.save();ctx.translate(i*46,0);
+        hatch(etch('M-14 6 L0 -54 14 6 0 -3Z',c,ink,3));
+        etch('M0 -45 V-7',null,ivory);ctx.restore();
+      }break;
+    case 'chain':
+      for(const dir of [-1,1]) for(let i=-6;i<=6;i++){
+        const x=i*SW/12,y=dir*i*SH/15+24*(1-hit),a=dir*Math.atan2(SH*.8,SW);
+        oval(x,y,11,i%2?4:7,ink,8,null,a);oval(x,y,11,i%2?4:7,gilt,3,null,a);
+      }
+      etch('M-14 -13 H14 V13 H-14Z',ink,gilt);etch('M0 -6 V7',null,ivory,5);break;
+    case 'swirl':
+      ctx.scale(r/100,r/100);
+      spokes(3,p*5,()=>hatch(etch('M0 0 Q-58 -34 4 -89 Q-23 -44 22 -22 Q36 2 0 0Z',c,ink),ivory));break;
+    case 'glow':
+      for(const gap of [4,10]){
+        rrect(-SW/2-gap,-SH/2-gap,SW+2*gap,SH+2*gap,9);
+        ctx.strokeStyle=gap===4?c:ivory;ctx.lineWidth=gap===4?5:1.5;ctx.stroke();
+      }
+      for(const x of [-1,1]) for(const y of [-1,1]) oval(x*(SW/2+6),y*(SH/2+6),6,6,ink,2,gilt);
+      break;
+    case 'arrow':
+      ctx.translate(f.x,f.y+(f.up?-1:1)*90*p);if(!f.up)ctx.scale(1,-1);
+      hatch(etch('M0 -28 L18 -2 6 -6 6 19 0 13 -6 19 -6 -6 -18 -2Z',c));
+      etch('M0 -19 V9',null,ivory);break;
+    case 'crosses':
+      if (f.status === 'cleanse') engravedStatus('unbuff',0,0,28);
+      for(let i=0;i<8;i++){
+        ctx.save();ctx.translate((i-3.5)*29,-p*89+22*Math.sin(i*7));ctx.scale(.35,.35);
+        etch('M-12 -42 H12 L7 -7 42 -12 V12 L7 7 12 42 H-12 L-7 7 -42 12 V-12 L-7 -7Z',c,ink,5);
+        oval(0,0,7,7,null,0,ivory);ctx.restore();
+      }break;
+    case 'rays':
+      ctx.scale(r*e/100,r*e/100);
+      spokes(18,p*.6,i=>etch(i%2?'M12 0 L69 -3 82 0 69 3Z':'M13 0 L53 -5 108 0 53 5Z',c,ivory,1));break;
+    case 'sealfx': {
+      const scale=1+1.6*Math.max(0,1-4*p)**2;
+      ctx.scale(scale,scale);ctx.rotate(.5*fade);
+      oval(0,0,77,77,gilt,4,'#581e17');oval(0,0,72,72,ivory,1);
+      spokes(36,0,()=>etch('M74 0 H81',null,gilt,2));
+      drawSolomonSeal(0,0,68,'armed',state.t);break;
+    }
+    case 'crack':
+      ctx.globalAlpha=1;drawSpiritCard({id:f.id,left:0},-f.w/2,-f.h/2,f.w,state.t);
+      ctx.beginPath();ctx.rect(-f.w/2,-f.h/2,f.w,f.h);ctx.clip();
+      ctx.scale(f.h*e/100,f.h*e/100);
+      spokes(9,f.seed,i=>{
+        const d=i%2?'M0 0 L22 7 39 -2 86 13 M39 -2 L58 -19':'M0 0 L14 -4 25 4 77 -12 M25 4 L37 19 51 23';
+        etch(d,null,ink,3);etch(d,null,ivory,1);
+      });break;
+    case 'shard':
+      ctx.translate(f.x+f.vx*f.t,f.y+f.vy*f.t+520*f.t*f.t);ctx.rotate(f.rot+f.vr*f.t);
+      ctx.scale(f.s/15,f.s/15);etch('M0 -17 L10 11 -11 7Z',c,ink);
+      etch('M0 -17 L2 8 -11 7Z',ivory,null);break;
+  }
+  ctx.restore();
+}
+
 function drawStatus(key, x, y, r) {
+  if (!oldFx) return engravedStatus(key,x,y,r);
   ctx.save(); ctx.translate(x, y); ctx.lineWidth = 1.6;
   if (key === 'wound') { ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.moveTo(0, -r); ctx.quadraticCurveTo(r, r * 0.2, 0, r); ctx.quadraticCurveTo(-r, r * 0.2, 0, -r); ctx.fill(); }
   else if (key === 'sick') { ctx.strokeStyle = '#7fb04a'; ctx.beginPath(); for (let a = 0; a < 12; a += 0.3) { const rr = r * a / 12; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.stroke(); }
@@ -1767,7 +2011,7 @@ function stream(a, b, c, n, r = 4, life = 0.7) { // particles that travel from a
   for (let i = 0; i < n; i++) state.fx.push({ k: 'mote', t: -i * 0.035, dur: life, a, b, c, r: r * (0.6 + vr() * 0.8), wob: (vr() - 0.5) * 60 });
 }
 const SIDE_COL = s => s === 0 ? '#ffcf6a' : '#ff5a3a';
-const ST_COL = { sick: '#8fd14f', wound: '#d23a2a', fear: '#b07ae0', sickfear: '#9fbf50', unbuff: '#c9c9c9' };
+const ST_COL = !oldFx ? { courage: '#edb855', sick: '#b6bb72', wound: '#df5943', fear: '#c5a1bd', sickfear: '#c6b373', unbuff: '#a8cfbf' } : { sick: '#8fd14f', wound: '#d23a2a', fear: '#b07ae0', sickfear: '#9fbf50', unbuff: '#c9c9c9' };
 function spawnFx(e) {
   const S = state, from = e.sp ? SPIRIT_POS(e.s) : (e.uid && cardPos(e.uid)) || HP_POS(e.s), to = e.to === undefined ? 1 - e.s : e.to;
   const tc = e.tu ? cardPos(e.tu) : null;
@@ -1802,7 +2046,7 @@ function spawnFx(e) {
     case 'courage': rise(HP_POS(e.s).x, HP_POS(e.s).y, '#ffd37a', 24, 200, 3); S.fx.push({ k: 'ring', t: 0, dur: 0.8, p: HP_POS(e.s), c: '#ffd37a', r: 90 }); break;
     case 'sick': case 'wound': case 'fear': case 'sickfear': case 'unbuff': {
       const b = HP_POS(to); stream(from, b, ST_COL[e.fx], 18, 4);
-      S.fx.push({ k: 'cloud', t: 0.45, dur: 0.9, p: b, c: ST_COL[e.fx] });
+      S.fx.push({ k: 'cloud', t: 0.45, dur: 0.9, p: b, status: e.fx, c: ST_COL[e.fx] });
       break;
     }
     case 'pacify': case 'cancel1': case 'held': {
@@ -1843,15 +2087,22 @@ function updateFx(dt) {
     const p = f.t / f.dur, e = p * p, x = lerp(f.a.x, f.b.x, e), y = lerp(f.a.y, f.b.y, e) - Math.sin(p * Math.PI) * 60;
     for (let i = 0; i < 4; i++) S.parts.push({ x: x + (vr() - 0.5) * f.r, y: y + (vr() - 0.5) * f.r, vx: (vr() - 0.5) * 80, vy: (vr() - 0.5) * 80 - 30, g: -40, life: 0.3 + vr() * 0.3, max: 0.6, c: vr() < 0.5 ? f.c : '#fff0b0', r: f.r * 0.5 * (0.5 + vr()), add: true });
   }
+  if (!oldFx && S.parts.length > 320 && !S.fx.some(f => f.k === 'king')) S.parts.splice(0,S.parts.length-320);
   tickGlide(dt); tickLoud(dt);
 }
 const lerp = (a, b, k) => a + (b - a) * k;
 function drawFx() {
   const S = state;
+  // Keep the original shared bursts during King entrances.
+  const classic = oldFx || S.fx.some(f => f.k === 'king' && f.t >= 0);
   ctx.save();
   for (const f of S.fx) {
     if (f.t < 0) continue;
     const p = Math.min(1, f.t / f.dur), fade = 1 - p;
+    if (!classic) {
+      if (!['wait','pop','quake','king','lunge'].includes(f.k)) engravedFx(f,p);
+      continue;
+    }
     switch (f.k) {
       case 'bolt': { // a glowing shot with its trail
         const e = p * p, x = lerp(f.a.x, f.b.x, e), y = lerp(f.a.y, f.b.y, e) - Math.sin(p * Math.PI) * 60;
@@ -1930,6 +2181,7 @@ function drawFx() {
 }
 // Lasting marks on each side's panel for what afflicts or strengthens it.
 function drawStatusAura(s, x, y, w, h) {
+  if (!oldFx) return engravedAura(state.G.p[s].st,x,y,w,h);
   const P = state.G.p[s], t = state.t;
   ctx.save();
   if (stActive(P.st.courage)) { ctx.shadowColor = '#ffd37a'; ctx.shadowBlur = 14 + 6 * Math.sin(t * 3); ctx.strokeStyle = 'rgba(255,211,122,0.8)'; ctx.lineWidth = 2; rrect(x, y, w, h, 10); ctx.stroke(); ctx.shadowBlur = 0; }
@@ -1970,6 +2222,12 @@ function tickGlide(dt) {
 function drawGlide(card, q, w, o) {
   const h = w * 1.4, rot = Math.max(-0.35, Math.min(0.35, q.vx / 5000));
   ctx.save(); ctx.translate(q.x + w / 2, q.y + h / 2); ctx.rotate(rot);
+  if (!oldFx && Math.abs(q.vx)>80) {
+    ctx.save(); ctx.globalAlpha = Math.min(.85, Math.abs(q.vx)/1500);
+    ctx.strokeStyle = gilt; ctx.lineWidth = 2;
+    for (const k of [.006,.012]) ctx.strokeRect(-w/2-q.vx*k,-h/2-(q.vy||0)*k,w,h);
+    ctx.restore();
+  }
   drawCard(card, -w / 2, -h / 2, w, o); ctx.restore();
 }
 function drawDeckPile(s) {
@@ -2043,7 +2301,7 @@ function loudFx(e) {
     case 'courage': case 'buff': arrows(e.fx === 'courage' ? HP_POS(e.s) : mine, WORD_COL[e.fx], true, 8, e.fx === 'courage' ? 200 : 320); embers((e.fx === 'courage' ? HP_POS(e.s) : mine).x, (e.fx === 'courage' ? HP_POS(e.s) : mine).y, WORD_COL[e.fx], 30, 260); punch(0.02); break;
     case 'sick': case 'wound': case 'fear': case 'sickfear': case 'unbuff': { const b = HP_POS(to); S.fx.push({ k: 'wait', t: 0, dur: 0.45, then: () => { arrows(b, ST_COL[e.fx], false, 7, 220); shock(b, ST_COL[e.fx], 150); screenFlash(ST_COL[e.fx], to === 0 ? 0.25 : 0.12); (S.pshake = S.pshake || [0, 0])[to] = 0.35; } }); break; }
     case 'pacify': case 'cancel1': case 'discord': case 'flip': shock(row, WORD_COL[e.fx] || '#c9c9c9', 220, 0.3); break;
-    case 'heal': case 'cleanse': { const b = HP_POS(e.s); S.fx.push({ k: 'crosses', t: 0, dur: 1.1, p: b, c: e.fx === 'heal' ? '#8fe07a' : '#ffffff' }); shock(b, e.fx === 'heal' ? '#8fe07a' : '#ffffff', 170); screenFlash(e.fx === 'heal' ? '#8fe07a' : '#ffffff', 0.14); break; }
+    case 'heal': case 'cleanse': { const b = HP_POS(e.s); S.fx.push({ k: 'crosses', t: 0, dur: 1.1, p: b, status: e.fx, c: e.fx === 'heal' ? '#8fe07a' : '#ffffff' }); shock(b, e.fx === 'heal' ? '#8fe07a' : '#ffffff', 170); screenFlash(e.fx === 'heal' ? '#8fe07a' : '#ffffff', 0.14); break; }
     case 'spirit': case 'stealSpirit': { const b = e.fx === 'spirit' ? HAND_POS(e.s) : SPIRIT_POS(e.s); S.fx.push({ k: 'wait', t: 0, dur: 0.5, then: () => { shock(b, e.spirit ? SPIRITS[e.spirit].c : '#9fe0ff', 200); sparks(b.x, b.y, e.spirit ? SPIRITS[e.spirit].c : '#9fe0ff', 30, 380); } }); break; }
   }
 }
@@ -2084,6 +2342,11 @@ function drawLoud() { // pops above everything on the table
     ctx.save(); ctx.globalAlpha = a; ctx.translate(f.x, f.y - p * 26); ctx.rotate(f.rot); ctx.scale(sc, sc);
     ctx.font = `bold ${f.size}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(5, f.size / 6); ctx.strokeStyle = '#140804'; ctx.strokeText(f.txt, 0, 0);
+    if (!oldFx) {
+      const foil = ctx.createLinearGradient(0,-f.size*.4,0,f.size*.4);
+      foil.addColorStop(0,ivory); foil.addColorStop(.58,f.c); foil.addColorStop(1,gilt);
+      ctx.fillStyle = foil; ctx.fillText(f.txt,0,0); ctx.restore(); continue;
+    }
     ctx.shadowColor = f.c; ctx.shadowBlur = 24; ctx.fillStyle = f.c; ctx.fillText(f.txt, 0, 0);
     ctx.shadowBlur = 0; ctx.globalAlpha = a * 0.55; ctx.fillStyle = '#ffffff'; ctx.fillText(f.txt, 0, -f.size * 0.04);
     ctx.restore();
@@ -2192,6 +2455,7 @@ function drawSpiritAura(id, x, y, w, h, t) {
 function elemBurst(id, p, big = 1) {
   const S = state, c = SPIRITS[id].c;
   shock(p, c, 140 * big);
+  if (!oldFx) Object.assign(S.fx[S.fx.length-1], { element: id, big });
   if (id === 'fire') { embers(p.x, p.y, '#ff6a2a', 30 * big, 140); sparks(p.x, p.y, '#ffd27a', 20 * big, 380); }
   else if (id === 'water') { for (let i = 0; i < 26 * big; i++) { const a = vr() * Math.PI * 2, v = 120 + vr() * 220; S.parts.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, g: 520, life: 0.8, max: 0.8, c: vr() < 0.5 ? '#9fd8ff' : '#4a9bd8', r: 2.5 + vr() * 3.5 }); } S.fx.push({ k: 'ring', t: 0.1, dur: 0.8, p, c: '#9fd8ff', r: 110 * big }); }
   else if (id === 'earth') { for (let i = 0; i < 20 * big; i++) { const a = -Math.PI * vr(), v = 160 + vr() * 260; S.parts.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 700, life: 0.9, max: 0.9, c: vr() < 0.5 ? '#8c7a4a' : '#5a4a2a', r: 3 + vr() * 5 }); } S.shake = Math.max(S.shake, 8 * big); }
@@ -2206,7 +2470,11 @@ function elemCast(id, a, b) {
   elemBurst(id, a, 0.6);
   if (a.x === b.x && a.y === b.y) return;
   if (id === 'thunder') S.fx.push({ k: 'zap', t: 0.1, dur: 0.45, a, b, c: '#ffe94a' });
-  else stream(a, b, c, 22, 5, 0.55);
+  else {
+    const start = S.fx.length;
+    stream(a, b, c, 22, 5, 0.55);
+    if (!oldFx) for (let i = start; i < S.fx.length; i += 7) S.fx[i].element = id;
+  }
   S.fx.push({ k: 'wait', t: 0, dur: 0.5, then: () => elemBurst(id, b, 0.8) });
 }
 function shatterFx(id, p, w = 140) {
@@ -3414,7 +3682,7 @@ function drawBoard() {
   if (CAN_FULLSCREEN && !PHONE) button('full', document.fullscreenElement ? tr('Thu nhỏ', "Exit fullscreen") : tr('Toàn màn hình', "Fullscreen"), 966, 4, 126, 32, goFullscreen, { size: 15 });
   drawSpeaker(1252, 18, muted);
 }
-function quakeOff(uid) { const q = state.fx && state.fx.find(f => f.k === 'quake' && f.uid === uid); return q ? Math.sin(q.t * 70) * 8 * (1 - q.t / q.dur) : 0; }
+function quakeOff(uid) { const q = state.fx && state.fx.find(f => f.k === 'quake' && f.uid === uid); if (q && !oldFx) return 11*Math.sin(q.t*54)*(1-q.t/q.dur)**2; return q ? Math.sin(q.t * 70) * 8 * (1 - q.t / q.dur) : 0; }
 function drawSpeaker(x, y, off) {
   ctx.save(); ctx.fillStyle = '#c9a24a'; ctx.strokeStyle = '#c9a24a'; ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.moveTo(x - 10, y - 4); ctx.lineTo(x - 5, y - 4); ctx.lineTo(x, y - 9); ctx.lineTo(x, y + 9); ctx.lineTo(x - 5, y + 4); ctx.lineTo(x - 10, y + 4); ctx.closePath(); ctx.fill();
@@ -4105,7 +4373,87 @@ function showEffect() {
 }
 
 // ---- Loop: fixed step, frame time clamped ---------------------------------------------
+// Isolated review scene: only the visual clock advances.
+const fxSamples = [
+  ['eye',tr('Tiên tri','Foresee')], ['hex',tr('Lá chắn','Shield')],
+  ['bolt',tr('Đòn đánh','Strike')], ['zap',tr('Phản phệ','Backlash')],
+  ['ring',tr('Vòng sáng','Halo')], ['shock',tr('Xung chấn','Shockwave')],
+  ['runes',tr('Kết giới','Ward')], ['ghost',tr('Vô hình','Invisibility')],
+  ['spikes',tr('Trừng phạt','Punishment')], ['cloud',tr('Mây độc','Poison cloud')],
+  ['chain',tr('Trói buộc','Restraint')], ['swirl',tr('Bất hòa','Discord')],
+  ['glow',tr('Cường hóa','Empower')], ['crosses',tr('Hồi máu','Healing')],
+  ['arrow',tr('Suy yếu','Weaken')], ['pop',tr('Sát thương','Damage')],
+  ['crack',tr('Nứt và vỡ','Crack and shatter')], ['implode',tr('Co rút','Collapse')],
+  ['rays',tr('Hào quang','Radiance')], ['sealfx',tr('Ấn Solomon','Seal of Solomon')],
+  ['quake',tr('Rung chuyển','Quake')], ['card',tr('Trả bài','Return card')],
+  ['glide',tr('Rút bài','Draw card')],
+  ...Object.entries(SPIRITS).map(([id,sp]) => [id,sp.name]),
+  ['cleanse',tr('Thanh tẩy','Cleanse')], ['sickfear',tr('Bệnh và sợ hãi','Sickness and fear')],
+  ['unbuff',tr('Giải phép','Dispel')], ['aura',tr('Trạng thái','Status effects')]
+];
+const sampleLabels = [tr('Dũng cảm','Courage'),tr('Sợ hãi','Fear'),tr('Vết thương','Wound'),
+  tr('Bệnh','Sickness'),tr('Bệnh và sợ hãi','Sickness and fear'),tr('Thanh tẩy','Cleanse')];
+let sampleIndex = 0;
+function playSample(index) {
+  sampleIndex = (index+fxSamples.length)%fxSamples.length;
+  const [k] = fxSamples[sampleIndex], a = {x:360,y:250}, b = {x:920,y:250}, p = {x:640,y:250};
+  Object.assign(state,{t:0,fx:[],parts:[],scr:[],shake:0,pos:new Map(),newWait:0});
+  vfxN = 1;
+  if (SPIRITS[k]) elemCast(k,a,b);
+  else if (k==='aura') {
+    for (const key of ['courage','fear','wound','sick']) state.G.p[0].st[key] = {wait:0,left:2};
+  }
+  else if (k==='cleanse') state.fx.push({k:'crosses',t:0,dur:1.1,p,c:'#ffffff',status:k});
+  else if (k==='sickfear'||k==='unbuff') state.fx.push({k:'cloud',t:0,dur:.9,p,c:ST_COL[k],status:k});
+  else if (k==='crack') shatterFx('water',p);
+  else if (k==='pop') pop('−4',640,250,'#da5844',76);
+  else if (k==='glide') glide(1,584,171,{x:100,y:300});
+  else if (k==='arrow') arrows(p,ST_COL.wound,false,5,180);
+  else {
+    const c = ({hex:'#7fc8ff',cloud:ST_COL.sick,spikes:'#ff6a5a',zap:'#ff5a3a',crosses:'#8fe07a'})[k] || '#ffd37a';
+    state.fx.push({k,t:0,dur:1,a,b,p,c,r:k==='bolt'?18:140,w:420,s:1,uid:1});
+  }
+}
+function advanceSample() {
+  state.t += STEP;
+  updateFx(STEP);
+  if (state.t>=1.65) playSample(sampleIndex+1);
+}
+function drawSample() {
+  const [k,label] = fxSamples[sampleIndex];
+  if (!tableCanvas) buildTable();
+  ctx.save(); ctx.drawImage(tableCanvas,0,0,W,H);
+  ctx.fillStyle='rgba(24,11,8,.54)'; ctx.fillRect(0,0,W,H);
+  drawCandle(130,366,state.t,1);drawCandle(1150,366,state.t,2);
+  ctx.save();
+  if (k==='ghost') ctx.translate(640-MID,250-ROW_POS(1).y);
+  const xs = SPIRITS[k] || ['bolt','zap','card'].includes(k) ? [360,920] : k==='ghost' ? [MID-140,MID,MID+140] : [640];
+  if (k==='aura') {
+    ui.buttons=[]; ui.cards=[];
+    ctx.save(); ctx.translate(390,186); ctx.scale(2,2); drawHpPanel(0,0,0,250); ctx.restore();
+  } else if(k!=='crack') for(const x of xs) {
+    const q=k==='glide'?glide(1,584,171):{x:x-56+quakeOff(1),y:k==='ghost'?AI_SLOT_Y:171,vx:0};
+    drawGlide({uid:1,id:'seal'},q,SW,{faceDown:true});
+  }
+  drawFx();drawLoud();drawScreenFlash();ctx.restore();
+  ctx.fillStyle='#21130ff2';ctx.fillRect(0,440,W,280);
+  ctx.fillStyle=gilt;ctx.fillRect(0,440,W,2);
+  text(label,640,50,38,ivory,'center','bold');
+  text((sampleIndex+1)+' / '+fxSamples.length+'   ·   '+tr('Chạm để xem lại','Tap to replay'),640,98,22,gilt);
+  text(tr('‹  Trước','‹  Previous'),124,64,26,ivory);
+  text(tr('Tiếp  ›','Next  ›'),1156,64,26,ivory);
+  ['courage','fear','wound','sick','sickfear','unbuff'].forEach((key,i)=>{
+    const x=110+i*212;
+    oval(x,542,72,72,'#a67946',2,'#402820');oval(x,542,66,66,'#74502e',1);
+    drawStatus(key,x,542,54);
+    text(sampleLabels[i],x,644,21,ivory,'center','bold');
+    drawStatus(key,x-18,686,8);drawStatus(key,x+18,686,10);
+  });
+  ctx.restore();
+}
+
 function step() {
+  if (gallery) { advanceSample(); hit.clear(); return; }
   checkHold();
   if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); }
   if (pressed('KeyF')) { goFullscreen(); hit.delete('KeyF'); }
@@ -4133,7 +4481,7 @@ function checkCovers() {
     }
   }
 }
-function drawFrame() { if (CHECK) ui.covers = []; scenes[scene].draw(); if (CHECK) checkCovers(); sweepInputs(); }
+function drawFrame() { if (gallery) return drawSample(); if (CHECK) ui.covers = []; scenes[scene].draw(); if (CHECK) checkCovers(); sweepInputs(); }
 function frame() { tick(); requestAnimationFrame(frame); }
 function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
 
@@ -4151,6 +4499,13 @@ window.game = {
 
 reset();
 scene = params.get('scene') || 'title';
+if (gallery) {
+  playSample(0);
+  canvas.addEventListener('pointerdown', e => {
+    const x = toLogical(e).x;
+    playSample(sampleIndex + (x < 240 ? -1 : x > 1040 ? 1 : 0));
+  });
+}
 if (params.get('room')) enterOnline(); // a friend's invitation link opens the online room straight away
 last = clock.now();
 if (params.get('manual') === '1') drawFrame();
