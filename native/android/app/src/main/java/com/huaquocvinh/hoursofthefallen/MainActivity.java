@@ -177,11 +177,11 @@ public class MainActivity extends Activity {
                 mine.addView(text(tr("Ô quỷ ", "Demon slot ") + (k + 1) + tr(": trống", ": empty"), 14, DIM));
             }
         }
-        if (item != null) mine.addView(button(tr("Vật phẩm: ", "Item: ") + item.optString("name") + tr("  (bấm để rút về)", "  (tap to take back)"), v -> { item = null; showTable(); }));
+        if (item != null) mine.addView(button(tr("Vật phẩm: ", "Item: ") + item.optString("name") + tr("  (bấm để rút về)", "  (tap to take back)"), v -> { item = null; refreshCheck(); }));
         if (spirit != null) mine.addView(button(tr("Tinh linh mới: ", "New familiar: ") + spirit.optString("name") + " · " + abilName(spirit, spAb) + tr("  (bấm đổi chiêu, giữ để rút về)", "  (tap to change, hold to take back)"),
                 v -> { spAb = (spAb + 1) % spirit.optJSONArray("abil").length(); showTable(); }));
         else if (sp != null) mine.addView(button(tr("Chiêu của tinh linh: ", "Familiar's ability: ") + abilName(sp, spAb), v -> { spAb = (spAb + 1) % sp.optJSONArray("abil").length(); showTable(); }));
-        if (spirit != null) mine.getChildAt(mine.getChildCount() - 1).setOnLongClickListener(v -> { spirit = null; showTable(); return true; });
+        if (spirit != null) mine.getChildAt(mine.getChildCount() - 1).setOnLongClickListener(v -> { spirit = null; refreshCheck(); return true; });
         if (slotCheck != null) for (int i = 0; i < slotCheck.length(); i++) {
             JSONArray cond = slotCheck.optJSONObject(i).optJSONArray("cond");
             for (int j = 0; cond != null && j < cond.length(); j++) {
@@ -226,8 +226,8 @@ public class MainActivity extends Activity {
             return;
         }
         switch (c.optString("kind")) {
-            case "item": item = c; showTable(); break;
-            case "spirit": spirit = c; spAb = 0; showTable(); break;
+            case "item": item = c; refreshCheck(); break;
+            case "spirit": spirit = c; spAb = 0; refreshCheck(); break;
             default:
                 if (slots.size() >= view.optJSONObject("me").optInt("slots")) { toast(tr("Hết ô quỷ. Giữ lâu một lá trên bàn để rút về.", "No free demon slot. Hold a card on the table to take it back.")); return; }
                 slots.add(new Slot(c));

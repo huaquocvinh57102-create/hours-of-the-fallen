@@ -43,8 +43,9 @@ final class Game: ObservableObject {
     @Published var catalog: Catalog?
     @Published var view: GameView?
     @Published var slots: [SlotPlan] = []
-    @Published var item: Card?
-    @Published var spirit: Card?
+    // laying or taking back an item or a familiar can change what the demons' conditions say
+    @Published var item: Card? { didSet { if item?.uid != oldValue?.uid { refreshCheck() } } }
+    @Published var spirit: Card? { didSet { if spirit?.uid != oldValue?.uid { refreshCheck() } } }
     @Published var spAb = 0
     @Published var swapMode = false
     @Published var checks: [Int: [Cond]] = [:]
