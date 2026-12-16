@@ -6,13 +6,15 @@
 const args = process.argv.slice(2), num = args.filter(a => !a.startsWith('--'));
 global.__SIM = { N: +(num[0] || 40), LV: +(num[1] ?? 2), report: args.includes('--report'), json: args.includes('--json') };
 require('./lib/load.js')(`
-const { N, LV } = __SIM, REPORT = __SIM.report || __SIM.json;
+const { N, LV } = __SIM, OFF = +(process.env.SIM_OFFSET || 0), REPORT = __SIM.report || __SIM.json;
 const st = {}; for (const id of DEMON_IDS) st[id] = { hand: 0, legal: 0, played: 0, failed: 0, ok: 0, swing: 0, neg: 0, atk: 0, usedG: 0, winG: 0 };
 let games = 0, wins = [0, 0], draws = 0, turns = 0, checks = 0;
 const swingOf = (G, s) => G.p[1 - s].hp - G.p[s].hp;
-function planSide(G, s) {
-  const P = G.p[s]; G.diff = LV; P.aiSeen = aiPeek(G, s);
-  const pl = aiPlan(G, s);
+// Both sides plan from the same table, before either lays anything down (as in a real turn, where the
+// machine plans while the player is still choosing); only then are the plans carried out.
+function planSide(G, s) { const P = G.p[s]; G.diff = LV; P.aiSeen = aiPeek(G, s); return aiPlan(G, s); }
+function applyPlan(G, s, pl) {
+  const P = G.p[s];
   for (const c of pl.items) P.hand.splice(P.hand.indexOf(c), 1);
   for (const x of pl.plays) P.hand.splice(P.hand.indexOf(x.card), 1);
   if (pl.spirit) P.hand.splice(P.hand.indexOf(pl.spirit), 1);
@@ -34,13 +36,13 @@ function invariants(G) {
   checks++;
 }
 for (let g = 0; g < N; g++) {
-  CONFIG.seed = 5000 + g * 7919; reset(LV); const G = state.G;
+  CONFIG.seed = 5000 + (g + OFF) * 7919; reset(LV); const G = state.G;
   for (const c of state.ai.items) G.p[1].hand.push(c); for (const x of state.ai.plays) G.p[1].hand.push(x.card); if (state.ai.spirit) G.p[1].hand.push(state.ai.spirit);
   const used = [new Set(), new Set()]; let t = 0;
   while (t < 80) {
     t++;
     if (REPORT) for (const s of [0, 1]) for (const c of G.p[s].hand) if (D[c.id]) { st[c.id].hand++; if (condsOk(G, s, c.id, 'any')) st[c.id].legal++; }
-    const pls = [planSide(G, 0), planSide(G, 1)];
+    const pls = [planSide(G, 0), planSide(G, 1)]; applyPlan(G, 0, pls[0]); applyPlan(G, 1, pls[1]);
     for (const P of G.p) { P.peekAll = false; P.peekN = 0; }
     for (const s of [0, 1]) { if (pls[s].spirit) placeSpirit(G, s, pls[s].spirit, pls[s].spAb, null); else if (G.p[s].spirit) G.p[s].spirit.ab = pls[s].spAb; }
     const plays = pls.map(p => p.plays.map((x, i) => ({ card: x.card, ab: x.ab, slot: i, tgt: x.tgt, seal: !!x.seal })));
