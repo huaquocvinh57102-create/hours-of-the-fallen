@@ -99,10 +99,13 @@ const HOTF = (() => {
     me.sealId = keep; return out;
   }
   // The cards of a plan leave the hand while it is judged, as they do when laid on the web table.
+  // A new familiar takes the table before the demons are judged (placeSpirit() comes first in the
+  // reveal), unless the side is barren; so it is counted here too.
   function withPlanOut(pl, fn) {
-    const me = G.p[0], keep = me.hand.slice(), out = new Set([...pl.slots.map(x => x.card), pl.item, pl.spirit].filter(Boolean));
+    const me = G.p[0], keep = me.hand.slice(), keepSp = me.spirit, out = new Set([...pl.slots.map(x => x.card), pl.item, pl.spirit].filter(Boolean));
     me.hand = me.hand.filter(c => !out.has(c));
-    try { return fn(); } finally { me.hand = keep; }
+    if (pl.spirit && !(me.barren > 0)) me.spirit = { id: spOf(pl.spirit), card: pl.spirit, left: tune.spiritTurns, fresh: false, ab: pl.spAb };
+    try { return fn(); } finally { me.hand = keep; me.spirit = keepSp; }
   }
 
   // What the conditions say for the cards as they now lie on the table (the Seal counted), and which

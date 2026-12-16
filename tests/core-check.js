@@ -74,3 +74,23 @@ const a = engine('en'), b = engine('en');
 dice = 1; const sa = JSON.stringify([play(a, 2, 77), a('view')]); dice = 1; const sb = JSON.stringify([play(b, 2, 77), b('view')]);
 if (sa !== sb) throw new Error('same seed, different match');
 console.log('core deterministic ok');
+
+// A familiar laid this turn takes the table before the demons are judged, so check() must count it:
+// Decarabia needs one, Asmoday refuses one. Lay them with a new familiar and compare check() with the reveal.
+{
+  const call = engine('en'); let seen = 0;
+  for (let g = 0; g < 150; g++) {
+    let v = call('newMatch', { diff: 0, seed: 1000 + g }), t = 0;
+    while (v.phase === 'plan' && t++ < 60) {
+      const h = v.me.hand, sp = h.find(c => c.kind === 'spirit'), d = h.find(c => c.id === 'decarabia' || c.id === 'asmoday');
+      const ok = h.find(c => c.kind === 'demon' && c.cond.every(x => x.ok)); // otherwise play on, so familiars come
+      const plan = sp && d ? { slots: [{ uid: d.uid, ab: 0 }], spirit: sp.uid, spAb: 0 } : { slots: ok ? [{ uid: ok.uid, ab: 0 }] : [] };
+      const j = plan.slots.length ? call('check', plan).slots : [];
+      const r = call('reveal', plan);
+      if (sp && d) j.forEach((x, i) => { seen++; if (x.cond.every(c => c.ok) === !!r.plays[0][i].failed) throw new Error(`check and reveal disagree on ${r.plays[0][i].id} with a new familiar`); });
+      v = r.view;
+    }
+  }
+  if (!seen) throw new Error('no familiar case met');
+  console.log(`core familiar ok: ${seen} demons judged with a new familiar`);
+}
