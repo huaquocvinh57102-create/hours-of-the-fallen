@@ -663,12 +663,12 @@ const D = {
   bael: { name: 'Bael', rank: tr('Vua', 'King'), tier: 3, win: 'king', cond: ['hour', 'item:seal', 'summoned:4', 'hpLeq'],
     lore: tr('Vua phương Đông, làm người vô hình. Phải đeo ấn của hắn trước ngực.', "King of the East, makes men invisible. His seal must be worn on the breast."),
     abil: [{ n: tr('Tàng hình', "Invisibility"), ph: 'shield', fx: 'invis', d: tr('Chặn mọi đòn đánh vào người gọi lượt này.', "Blocks every blow aimed at the summoner this turn.") },
-      { n: tr('Ra đòn', "Strike"), ph: 'attack', fx: 'hit', v: 7, d: tr('Gây 7 sát thương.', "Deals 7 damage.") }] },
+      { n: tr('Ra đòn', "Strike"), ph: 'attack', fx: 'hit', v: 8, d: tr('Gây 8 sát thương.', "Deals 8 damage.") }] },
   paimon: { name: 'Paimon', rank: tr('Vua', 'King'), tier: 3, win: 'king', cond: ['hour', 'item:offering', 'dukes:1', 'hand3'],
     lore: tr('Vua phục tùng Lucifer. Gọi riêng hắn thì phải dâng lễ.', "King obedient to Lucifer. Called alone, he demands an offering."),
-    abil: [{ n: tr('Ban uy', 'Bestow might'), ph: 'disrupt', fx: 'buff', v: 3, d: tr('Mọi đòn của quỷ cùng phe lượt này +3.', "Every allied demon's blow this turn +3.") },
+    abil: [{ n: tr('Ban uy', 'Bestow might'), ph: 'disrupt', fx: 'buff', v: 4, d: tr('Mọi đòn của quỷ cùng phe lượt này +4.', "Every allied demon's blow this turn +4.") },
       { n: tr('Toàn tri', "Omniscience"), ph: 'disrupt', fx: 'peek2draw1', d: tr('Lượt sau thấy 2 lá trên tay địch; rút 1 lá ngay.', "Next turn see 2 cards in the foe's hand; draw 1 card now.") },
-      { n: tr('Gọi tinh linh', "Summon a familiar"), ph: 'disrupt', fx: 'spirit', d: tr('Nhận 1 lá tinh linh ngẫu nhiên (1 trong 8) vào tay.', "Gain 1 random familiar card (1 of 8) into your hand.") }] },
+      { n: tr('Gọi tinh linh', "Summon a familiar"), ph: 'disrupt', fx: 'spirit2', d: tr('Gọi 2 tinh linh ngẫu nhiên, lấy lá của con mạnh hơn vào tay.', "Call 2 random familiars and take the stronger one's card into your hand.") }] },
   valefor: { name: 'Valefor', rank: tr('Công tước', "Duke"), tier: 2, win: 'duke', cond: ['hour', 'handLeq'],
     lore: tr('Linh hầu tốt, nhưng xúi chủ đi ăn trộm.', "A good familiar, but tempts his master to steal."),
     abil: [{ n: tr('Trộm', "Theft"), ph: 'disrupt', fx: 'steal', d: tr('Lấy ngẫu nhiên 1 lá trên tay địch. Lá thuộc về người gọi.', "Take 1 random card from the foe's hand. It now belongs to the summoner.") },
@@ -911,6 +911,10 @@ function resolveTurn(G, plays, R, log) {
   const shielded = (s, x, ttl) => { if (!T[1 - s].immune) return false; L(s, x.card, ttl, tr('Địch đang được bảo hộ: chiêu không có tác dụng.', "The foe is protected: the ability has no effect."), 'disrupt', { fx: 'warded', to: 1 - s }); return true; };
   // the enemy demon an ability aims at: the slot its caster chose, else the first one attacking
   const aimAt = (s, x, foes) => (x.tgt !== undefined && foes.find(f => f.slot === x.tgt)) || foes.find(f => ab(f).ph === 'attack') || foes[0];
+  // Royal Authority: a King answers only to a King. A lesser demon's aimed ability passes over him.
+  const isKing = x => !!x && !x.sp && !!D[x.card.id] && D[x.card.id].tier === 3;
+  const within = (x, list) => (isKing(x) ? list : list.filter(f => !isKing(f)));
+  const royalNote = tr('Chỉ có Vua bên địch: quỷ cấp thấp hơn không lay chuyển được Vua.', "Only Kings stand on the foe's side: a lesser demon cannot sway a King.");
 
   // First, before anything resolves: changing an enemy's mind, or sending it home. Both sides
   // choose from the abilities as they were revealed, then both changes happen together.
@@ -919,10 +923,11 @@ function resolveTurn(G, plays, R, log) {
     const a = ab(x); if (a.ph !== 'flip') continue;
     const ttl = `${name(x.card)} · ${a.n}`;
     if (shielded(s, x, ttl)) continue;
-    firsts.push({ s, x, a, ttl, tgt: aimAt(s, x, foes(1 - s)) });
+    firsts.push({ s, x, a, ttl, tgt: aimAt(s, x, within(x, foes(1 - s))), royal: !within(x, foes(1 - s)).length && foes(1 - s).length > 0 });
   }
   for (const f of firsts) {
     const { s, x, a, ttl, tgt } = f;
+    if (!tgt && f.royal) { L(s, x.card, ttl, royalNote, 'disrupt', { fx: 'royal', to: 1 - s }); continue; }
     if (!tgt) { L(s, x.card, ttl, a.fx === 'bounce' ? tr('Không có quỷ địch nào để mang đi.', "No foe demon to carry off.") : tr('Không có ý nào để đổi.', "No mind to change."), 'disrupt', { fx: a.fx, to: 1 - s }); continue; }
     if (a.fx === 'bounce') { tgt.bounced = true; L(s, x.card, ttl, tr(`${name(tgt.card)} bị đưa về tay chủ, không làm gì.`, `${name(tgt.card)} is sent back to its master's hand and does nothing.`), 'disrupt', { fx: 'bounce', to: 1 - s, tu: tgt.card.uid }); }
     else if (D[tgt.card.id].abil.length > 1) {
@@ -1013,10 +1018,11 @@ function resolveTurn(G, plays, R, log) {
   for (const d of dis) {
     const { s, o, x, a, ttl } = d;
     if (a.fx === 'buff') { T[s].buff += a.v; L(s, x.card, ttl, tr(`Đòn của quỷ cùng phe +${a.v}.`, `Allied demons' blows +${a.v}.`), 'disrupt', { fx: 'buff', to: s }); }
-    else if (a.fx === 'pacify') { T[o].pacified = true; L(s, x.card, ttl, tr('Quỷ địch buông vũ khí lượt này.', "Foe demons lay down their weapons this turn."), 'disrupt', { fx: 'pacify', to: o }); }
+    else if (a.fx === 'pacify') { T[o].pacified = isKing(x) ? 'king' : true; L(s, x.card, ttl, tr('Quỷ địch buông vũ khí lượt này.', "Foe demons lay down their weapons this turn."), 'disrupt', { fx: 'pacify', to: o }); }
     else if (a.fx === 'discord') { T[o].discord = true; L(s, x.card, ttl, tr('Bất hòa: đòn của quỷ địch sẽ dội vào chủ nó.', "Discord: foe demons' blows will rebound on their master."), 'disrupt', { fx: 'discord', to: o }); }
     else if (a.fx === 'cancel1') {
-      const tgt = aimAt(s, x, foes(o));
+      const tgt = aimAt(s, x, within(x, foes(o)));
+      if (!tgt && foes(o).length) { L(s, x.card, ttl, royalNote, 'disrupt', { fx: 'royal', to: o }); continue; }
       if (tgt) { tgt.cancelled = true; L(s, x.card, ttl, ab(tgt).ph === 'attack' ? tr(`Đòn của ${name(tgt.card)} sẽ bị hủy.`, `${name(tgt.card)}'s blow will be cancelled.`) : tr(`${name(tgt.card)} không ra đòn, chiêu hủy đòn trượt.`, `${name(tgt.card)} does not strike; the cancel misses.`), 'disrupt', { fx: 'cancel1', to: o, tu: tgt.card.uid }); }
       else L(s, x.card, ttl, tr('Không có quỷ địch nào để hủy đòn.', "No foe demon whose blow can be cancelled."), 'disrupt', { fx: 'cancel1', to: o });
     }
@@ -1041,7 +1047,8 @@ function resolveTurn(G, plays, R, log) {
   for (const s of [0, 1]) for (const x of act(s)) {
     const a = ab(x); if (a.ph !== 'attack') continue;
     const o = 1 - s, ttl = `${name(x.card)} · ${a.n}`;
-    if (T[s].pacified) { L(s, x.card, ttl, tr('Bị Hòa giải: không ra đòn được.', "Reconciled: cannot strike."), 'disrupt', { fx: 'held', to: s }); continue; }
+    if (T[s].pacified && !(T[s].pacified === true && isKing(x))) { L(s, x.card, ttl, tr('Bị Hòa giải: không ra đòn được.', "Reconciled: cannot strike."), 'disrupt', { fx: 'held', to: s }); continue; }
+    if (T[s].pacified && isKing(x)) L(s, x.card, ttl, tr('Vua không nghe lời quỷ cấp thấp: vẫn ra đòn.', "A King heeds no lesser demon: he strikes anyway."), 'disrupt', { fx: 'royal', to: s });
     if (x.cancelled) { L(s, x.card, ttl, tr('Đòn đánh bị hủy.', "The blow is cancelled."), 'disrupt', { fx: 'held', to: s }); continue; }
     const base = a.fx === 'ipos' ? (stActive(P[s].st.courage) ? 7 : a.v) : a.v;
     let dmg = base + (T[s].noBuff ? 0 : T[s].buff) + (spiritOn(P[s], 'fire') ? 1 : 0) - stLv(P[s].st.fear) - T[o].foresee - (spiritOn(P[o], 'thunder') ? 2 : 0);
@@ -1654,13 +1661,13 @@ Object.assign(D, {
   buer: PRES('Buer', tr('Chữa mọi bệnh, dạy về cây cỏ, ban linh hầu tốt.', "Cures all disease, teaches of herbs, grants good familiars."), [A.heal(tr('Thảo dược', "Herbs"), 3, true), A.spirit()]),
   gusion: DUKE('Gusion', ['hpMax:15'], tr('Trả lời mọi câu hỏi, hòa giải, ban danh dự.', "Answers every question, reconciles, grants honour."), [A.foresee(tr('Giải đáp', "Answers"), 3), A.courage(tr('Ban danh dự', "Grant honour"), 2), A.cancel1(tr('Hòa giải', "Reconcile"))]),
   sitri: PRINCE('Sitri', ['pay1', 'withAlly'], tr('Đầu báo cánh sư tử. Khơi dậy ái tình.', "Leopard's head, griffin's wings. Kindles love."), [A.cancel1(tr('Mê hoặc', "Enchant")), A.peekAll(tr('Lột trần', "Lay bare"))]),
-  beleth: KING('Beleth', ['item:ring', 'card2', 'placedLast'], tr('Vua hung dữ cưỡi ngựa nhợt. Phải cầm nhẫn bạc và tiếp đón kính cẩn.', "A furious King on a pale horse. Hold a silver ring and receive him with respect."), [A.hit(tr('Cuồng nộ', "Fury"), 7), A.pacify(tr('Mê hoặc', "Enchant"))]),
+  beleth: KING('Beleth', ['item:ring', 'card2', 'placedLast'], tr('Vua hung dữ cưỡi ngựa nhợt. Phải cầm nhẫn bạc và tiếp đón kính cẩn.', "A furious King on a pale horse. Hold a silver ring and receive him with respect."), [A.hit(tr('Cuồng nộ', "Fury"), 8), A.pacify(tr('Mê hoặc', "Enchant"))]),
   eligos: DUKE('Eligos', ['tookLast'], tr('Hiệp sĩ cầm thương. Biết chuyện chiến tranh.', "A knight with a lance. Knows of wars to come."), [A.foresee(tr('Thấu quân cơ', "Read the war"), 3), A.hit(tr('Thương kích', "Lance thrust"), 5)]),
   zepar: DUKE('Zepar', ['card1'], tr('Áo giáp đỏ. Khơi tình yêu, làm người ta hiếm muộn.', "Red armour. Kindles love, or makes barren."), [A.barren(tr('Triệt sinh', "Barren")), A.pacify(tr('Kết duyên', "Bind hearts"))]),
   botis: PRES_EARL('Botis', tr('Rắn độc hóa người sừng dài. Hòa giải bạn và thù.', "A viper become a horned man. Reconciles friend and foe."), [A.cancel1(tr('Hòa giải', "Reconcile")), A.hit(tr('Kiếm sắc', "Sharp sword"), 3)], tr('Chủ tịch · Bá tước', "President · Earl")),
   bathin: DUKE('Bathin', ['summoned:2'], tr('Người đuôi rắn cưỡi ngựa nhợt. Biết đá quý, dịch chuyển người.', "A man with a serpent's tail on a pale horse. Knows precious stones, carries men away."), [A.draw(tr('Dịch chuyển', "Translocate"), 1), A.shield(tr('Tinh thạch', "Crystal"), 4)]),
   sallos: DUKE('Sallos', ['hpGeq'], tr('Chiến binh ôn hòa cưỡi cá sấu, khơi tình yêu.', "A peaceable warrior riding a crocodile, kindling love."), [A.cancel1(tr('Ái tình', "Love")), A.shield(tr('Hộ vệ', "Guard"), 4)]),
-  purson: KING('Purson', ['summoned:4', 'hand3', 'item:seal'], tr('Mặt sư tử cưỡi gấu. Biết kho báu, ban linh hầu tốt.', "Lion-faced, riding a bear. Knows treasure, grants good familiars."), [A.draw(tr('Kho báu', "Treasure"), 2), A.spirit2(tr('Gọi tinh linh', "Summon a familiar")), A.peekAll(tr('Thiên khải', "Revelation"))]),
+  purson: KING('Purson', ['summoned:4', 'hand3', 'item:seal'], tr('Mặt sư tử cưỡi gấu. Biết kho báu, ban linh hầu tốt.', "Lion-faced, riding a bear. Knows treasure, grants good familiars."), [A.draw(tr('Kho báu', "Treasure"), 3), A.spirit2(tr('Gọi tinh linh', "Summon a familiar")), A.peekAll(tr('Thiên khải', "Revelation"))]),
   marax: PRES_EARL('Marax', tr('Bò mặt người. Dạy thiên văn, biết cây và đá, ban linh hầu.', "A bull with a man's face. Teaches astronomy, knows herbs and stones, grants familiars."), [A.spirit(), A.heal(tr('Thảo dược', "Herbs"), 3)], tr('Bá tước · Chủ tịch', "Earl · President")),
   aim: DUKE('Aim', ['pay2'], tr('Ba đầu, cầm đuốc đốt thành lũy.', "Three heads, a firebrand that burns cities."), [A.hit(tr('Đốt thành', "Burn the city"), 5, { pierce: true }), A.draw(tr('Mưu trí', "Cunning"), 1)]),
   naberius: MARQ('Naberius', ['hpLow'], tr('Hạc đen giọng khàn. Khôi phục danh dự đã mất.', "A black crane with a hoarse voice. Restores lost honour."), [A.cleanse(tr('Phục hồi danh dự', "Restore honour")), A.flip(tr('Hùng biện', "Eloquence"))]),
@@ -1671,7 +1678,7 @@ Object.assign(D, {
   astaroth: DUKE('Astaroth', ['item:ring'], tr('Thiên thần độc cưỡi rồng. Hơi thở độc, phải cầm nhẫn che mặt.', "A hurtful angel riding a dragon. Foul breath: hold a ring before your face."), [A.sickfear(tr('Hơi độc', "Foul breath")), A.peek(tr('Vạch bí mật', "Reveal secrets"), 2)], { backlashSick: true }),
   forneus: MARQ('Forneus', ['hand3'], tr('Thủy quái dạy hùng biện, khiến kẻ thù cũng yêu mến.', "A sea monster who teaches eloquence and makes even foes love you."), [A.courage(tr('Thiện danh', "Good name"), 2), A.flip(tr('Cảm hóa', "Win over"))]),
   foras: PRES('Foras', tr('Người khỏe mạnh. Dạy logic, làm vô hình, cho sống lâu.', "A strong man. Teaches logic, makes invisible, grants long life."), [A.block1(tr('Ẩn thân', "Hide")), A.heal(tr('Trường thọ', "Long life"), 3)]),
-  asmoday: KING('Asmoday', ['noSpirit', 'item:seal', 'summoned:4'], tr('Vua ba đầu phun lửa. Phải gọi khi đứng, đầu trần.', "A three-headed King breathing fire. Summon him standing, head bare."), [A.hit(tr('Long hỏa', "Dragon fire"), 7), { n: tr('Bất khả chiến bại', "Invincible"), ph: 'shield', fx: 'invis', d: tr('Chặn mọi đòn đánh vào người gọi lượt này.', "Blocks every blow aimed at the summoner this turn.") }, A.courage(tr('Nhẫn đức hạnh', "Ring of Virtues"), 3)]),
+  asmoday: KING('Asmoday', ['noSpirit', 'item:seal', 'summoned:4'], tr('Vua ba đầu phun lửa. Phải gọi khi đứng, đầu trần.', "A three-headed King breathing fire. Summon him standing, head bare."), [A.hit(tr('Long hỏa', "Dragon fire"), 8), { n: tr('Bất khả chiến bại', "Invincible"), ph: 'shield', fx: 'invis', d: tr('Chặn mọi đòn đánh vào người gọi lượt này.', "Blocks every blow aimed at the summoner this turn.") }, A.courage(tr('Nhẫn đức hạnh', "Ring of Virtues"), 3)]),
   gaap: PRINCE('Gaap', ['summoned:2', 'card1'], tr('Dẫn đường cho bốn Vua. Đoạt linh hầu của pháp sư khác.', "Guides four Kings. Takes away other magicians' familiars."), [A.stealSpirit(tr('Đoạt linh hầu', "Seize familiars")), A.clock(tr('Dịch chuyển', "Translocate"), 2)], tr('Chủ tịch · Hoàng tử', "President · Prince")),
   furfur: EARL('Furfur', ['item:triangle'], tr('Nai đuôi lửa. Ngoài tam giác phép thì toàn nói dối.', "A hart with a fiery tail. Outside the Triangle of Art he lies about everything."), [A.hit(tr('Sấm sét', "Thunder and lightning"), 3), A.blind(tr('Lời dối', "Lies"))]),
   marchosias: MARQ('Marchosias', ['tookLast'], tr('Sói cánh điểu sư phun lửa, chiến binh mạnh.', "A wolf with griffin's wings breathing fire, a mighty fighter."), [A.hit(tr('Phun lửa', "Breathe fire"), 5), A.shield(tr('Chiến binh trung thành', "Faithful warrior"), 4)]),
@@ -1683,13 +1690,13 @@ Object.assign(D, {
   vepar: DUKE('Vepar', ['card1'], tr('Nàng tiên cá cai quản nước, làm vết thương thối rữa.', "A mermaid ruling the waters, who makes wounds rot."), [A.wound(tr('Hoại tử', "Gangrene"), 3), A.foresee(tr('Bão biển', "Sea storm"), 2)]),
   sabnock: MARQ('Sabnock', ['summoned:2'], tr('Lính đầu sư tử xây thành, gây vết thương lâu ngày.', "A lion-headed soldier who builds fortresses and inflicts lingering wounds."), [A.shield(tr('Dựng thành', "Build a fortress"), 4), A.wound(tr('Vết thương thối', "Rotting wound"), 3), A.spirit()]),
   shax: MARQ('Shax', ['item:triangle'], tr('Bồ câu giọng khàn. Lấy đi thị giác, trộm tiền.', "A dove with a hoarse voice. Takes away sight, steals money."), [A.blind(tr('Đoạt giác quan', "Steal the senses")), A.steal(tr('Trộm', "Theft")), A.spirit()]),
-  vine: KING('Vine', ['summoned:4', 'tookLast', 'item:seal'], tr('Sư tử cưỡi ngựa đen. Phát hiện phù thủy, phá tường đá.', "A lion on a black horse. Uncovers witches, breaks down stone walls."), [A.hit(tr('Phá tường', "Break the walls"), 7, { pierce: true }), A.shield(tr('Dựng tháp', "Raise a tower"), 6), A.peekAll(tr('Vạch phù thủy', "Unmask witches"))], tr('Vua · Bá tước', "King · Earl")),
+  vine: KING('Vine', ['summoned:4', 'tookLast', 'item:seal'], tr('Sư tử cưỡi ngựa đen. Phát hiện phù thủy, phá tường đá.', "A lion on a black horse. Uncovers witches, breaks down stone walls."), [A.hit(tr('Phá tường', "Break the walls"), 8, { pierce: true }), A.shield(tr('Dựng tháp', "Raise a tower"), 8), A.peekAll(tr('Vạch phù thủy', "Unmask witches"))], tr('Vua · Bá tước', "King · Earl")),
   bifrons: EARL('Bifrons', ['pay1'], tr('Quái vật dời xác chết, thắp nến trên mộ.', "A monster who moves corpses and lights candles on graves."), [A.reclaim(tr('Dời xác', "Move the dead")), A.blind(tr('Ma trơi', "Corpse candles"))]),
   vual: DUKE('Vual', ['hand3'], tr('Lạc đà nói tiếng Ai Cập. Kết tình bạn với cả kẻ thù.', "A camel speaking Egyptian. Makes friends even of foes."), [A.cancel1(tr('Kết giao', "Friendship")), A.foresee(tr('Tiên tri', "Prophecy"), 3)]),
   haagenti: PRES('Haagenti', tr('Bò cánh điểu sư. Biến kim loại thành vàng, rượu thành nước.', "A bull with griffin's wings. Turns metal into gold, wine into water."), [A.draw(tr('Chuyển hóa', "Transmute"), 1), A.unbuff(tr('Rượu thành nước', "Wine into water"))]),
   crocell: DUKE('Crocell', ['hpMax:20'], tr('Thiên thần gây tiếng nước lũ, làm ấm suối.', "An angel who makes the noise of rushing waters and warms the springs."), [A.heal(tr('Suối ấm', "Warm spring"), 4), A.fear(tr('Tiếng thác', "Roar of the falls"), 2)]),
   furcas: { name: 'Furcas', rank: tr('Hiệp sĩ', "Knight"), tier: 1, win: 'knight', cond: ['hour'], lore: tr('Hiệp sĩ già râu dài cầm vũ khí sắc.', "An old knight with a long beard and a sharp weapon."), abil: [A.hit(tr('Vũ khí sắc', "Sharp weapon"), 3, { pierce: true }), A.draw(tr('Trí giả', "Sage"), 1)] },
-  balam: KING('Balam', ['hand3', 'summoned:4', 'noHitLast'], tr('Vua ba đầu mắt lửa cưỡi gấu. Làm người vô hình và lanh trí.', "A three-headed King with flaming eyes, riding a bear. Makes men invisible and witty."), [{ n: tr('Tàng hình', "Invisibility"), ph: 'shield', fx: 'invis', d: tr('Chặn mọi đòn đánh vào người gọi lượt này.', "Blocks every blow aimed at the summoner this turn.") }, A.peekAll(tr('Toàn tri', "Omniscience")), A.hit(tr('Gấu chiến', "War bear"), 7)]),
+  balam: KING('Balam', ['hand3', 'summoned:4', 'noHitLast'], tr('Vua ba đầu mắt lửa cưỡi gấu. Làm người vô hình và lanh trí.', "A three-headed King with flaming eyes, riding a bear. Makes men invisible and witty."), [{ n: tr('Tàng hình', "Invisibility"), ph: 'shield', fx: 'invis', d: tr('Chặn mọi đòn đánh vào người gọi lượt này.', "Blocks every blow aimed at the summoner this turn.") }, A.peekAll(tr('Toàn tri', "Omniscience")), A.hit(tr('Gấu chiến', "War bear"), 8)]),
   alloces: DUKE('Alloces', ['summoned:3'], tr('Lính mặt sư tử đỏ mắt lửa. Đem đến linh hầu tốt.', "A red, lion-faced soldier with flaming eyes. Brings good familiars."), [A.spirit2(tr('Gọi tinh linh', "Summon a familiar")), A.fear(tr('Mắt lửa', "Eyes of fire"), 2)]),
   camio: PRES('Camio', tr('Chim hét hóa người cầm kiếm. Hiểu tiếng chim thú và nước.', "A thrush become a man with a sword. Understands birds, beasts and waters."), [A.flip(tr('Tranh biện', "Dispute")), A.peek(tr('Tro than', 'Burning ashes'), 1)]),
   murmur: DUKE('Murmur', ['summoned:2'], tr('Chiến binh cưỡi điểu sư. Buộc người chết hiện về.', "A warrior riding a griffin. Compels the dead to appear."), [A.reclaim(tr('Gọi vong', "Raise the dead")), A.buff(tr('Kèn trận', "War trumpets"), 2)], { rank: tr('Công tước · Bá tước', "Duke · Earl") }),
@@ -1699,13 +1706,13 @@ Object.assign(D, {
   amy: PRES('Amy', tr('Ngọn lửa hóa người. Ban linh hầu, lộ kho báu.', "A flame become a man. Grants familiars, reveals treasure."), [A.hit(tr('Lửa hồn', "Soul fire"), 3), A.spirit(), A.draw(tr('Lộ kho báu', "Reveal treasure"), 1)]),
   orias: MARQ('Orias', ['summoned:2'], tr('Sư tử cưỡi ngựa cầm hai rắn. Biến đổi người, ban tước vị.', "A lion on a horse holding two serpents. Transforms men, grants titles."), [A.flip(tr('Biến hình', "Shapeshift")), A.buff(tr('Phong chức', "Grant office"), 2), A.hit(tr('Song xà', "Twin serpents"), 5)]),
   vapula: DUKE('Vapula', ['withAlly'], tr('Sư tử cánh điểu sư. Dạy nghề thủ công.', "A lion with griffin's wings. Teaches handicrafts."), [A.buff(tr('Lành nghề', "Skilled hands"), 2), A.hit(tr('Sư tử cánh', "Winged lion"), 5)]),
-  zagan: KING('Zagan', ['pay3', 'summoned:4', 'item:seal'], tr('Bò cánh điểu sư. Biến rượu, máu, nước; làm kẻ ngốc thành khôn.', "A bull with griffin's wings. Turns wine, blood and water; makes fools wise."), [A.heal(tr('Máu thành rượu', "Blood into wine"), 6), A.draw(tr('Giả kim', "Alchemy"), 2), A.courage(tr('Khai trí', "Enlighten"), 3)], tr('Vua · Chủ tịch', "King · President")),
+  zagan: KING('Zagan', ['pay3', 'summoned:4', 'item:seal'], tr('Bò cánh điểu sư. Biến rượu, máu, nước; làm kẻ ngốc thành khôn.', "A bull with griffin's wings. Turns wine, blood and water; makes fools wise."), [A.heal(tr('Máu thành rượu', "Blood into wine"), 8, true), A.draw(tr('Giả kim', "Alchemy"), 3), A.courage(tr('Khai trí', "Enlighten"), 3)], tr('Vua · Chủ tịch', "King · President")),
   volac: PRES('Volac', tr('Đứa trẻ có cánh cưỡi rồng hai đầu. Chỉ chỗ có rắn.', "A winged child riding a two-headed dragon. Tells where serpents lie."), [A.wound(tr('Rắn độc', "Venomous serpents"), 2), A.draw(tr('Tìm kho báu', "Seek treasure"), 1)]),
   haures: DUKE('Haures', ['item:triangle'], tr('Báo mắt lửa. Thiêu kẻ thù của chủ, không để linh khác quấy.', "A leopard with fiery eyes. Burns his master's foes, lets no spirit trouble him."), [A.hit(tr('Thiêu địch', "Burn the foe"), 5), A.immune(tr('Hộ chủ', "Guard the master"))]),
   andrealphus: MARQ('Andrealphus', ['hand3'], tr('Chim công ồn ào. Dạy hình học, biến người thành chim.', "A clamorous peacock. Teaches geometry, turns men into birds."), [A.block1(tr('Hóa chim', "Into a bird")), A.peek(tr('Đo đạc', "Measure"), 1)]),
   cimejes: MARQ('Cimejes', ['summoned:2'], tr('Chiến binh cưỡi ngựa đen, cai quản vùng châu Phi.', "A warrior on a black horse, ruling the spirits of Africa."), [A.hit(tr('Chiến mã', "Warhorse"), 5), A.reclaim(tr('Tìm vật mất', "Find the lost"))]),
   amdusias: DUKE('Amdusias', ['withAlly'], tr('Kỳ lân. Gọi tiếng kèn nhạc, uốn cây.', "A unicorn. Calls up trumpets and music, bends the trees."), [A.fear(tr('Nhạc trận', "Battle music"), 2), A.spirit()]),
-  belial: KING('Belial', ['pay3', 'item:offering', 'summoned:4'], tr('Hai thiên thần trên xe lửa. Bắt buộc phải có lễ vật.', "Two angels in a chariot of fire. An offering is required."), [A.hit(tr('Xe lửa', "Chariot of fire"), 7), A.buff(tr('Phong chức', "Grant office"), 3), A.spirit()]),
+  belial: KING('Belial', ['pay3', 'item:offering', 'summoned:4'], tr('Hai thiên thần trên xe lửa. Bắt buộc phải có lễ vật.', "Two angels in a chariot of fire. An offering is required."), [A.hit(tr('Xe lửa', "Chariot of fire"), 8), A.buff(tr('Phong chức', "Grant office"), 4), A.spirit()]),
   decarabia: MARQ('Decarabia', ['hasSpirit'], tr('Ngôi sao trong ngũ giác. Tạo đàn chim ảo.', "A star in a pentacle. Conjures phantom birds."), [A.cancel1(tr('Đàn chim ảo', "Phantom birds")), A.shield(tr('Tinh thạch', "Crystal"), 4)]),
   seere: PRINCE('Seere', ['handMax:5', 'summoned:1'], tr('Người cưỡi ngựa cánh, đi khắp thế gian trong chớp mắt.', "A man on a winged horse, crossing the world in a blink."), [A.draw(tr('Chớp mắt', "In a blink"), 2), A.bounce(tr('Mang đi', "Carry off"))]),
 });
@@ -1980,7 +1987,9 @@ const WORDS = { hit: null, pierce: tr('XUYÊN KHIÊN!', "PIERCED!"), smash: tr('
   courage: tr('DŨNG CẢM!', "COURAGE!"), buff: tr('CUỒNG NỘ!', "FURY!"), shield: tr('KHIÊN!', "SHIELD!"), invis: tr('TÀNG HÌNH!', "INVISIBLE!"), block1: tr('NÉ ĐÒN!', "DODGE!"), immune: tr('BẢO HỘ!', "WARDED!"), foresee: tr('TIÊN TRI!', "FORESIGHT!"), punish: tr('TRỪNG PHẠT!', "PUNISHED!"), pacify: tr('HÒA GIẢI!', "RECONCILED!"), cancel1: tr('HỦY ĐÒN!', "CANCELLED!"),
   held: tr('BỊ TRÓI!', "BOUND!"), discord: tr('BẤT HÒA!', "DISCORD!"), flip: tr('ĐỔI Ý!', "MIND CHANGED!"), bounce: tr('MANG ĐI!', "CARRIED OFF!"), steal: tr('CƯỚP BÀI!', "STOLEN!"), reclaim: tr('THU HỒI!', "RECOVERED!"), scatter: tr('XÉ BÀI!', "TORN!"), spirit: tr('TINH LINH!', 'FAMILIAR!'), stealSpirit: tr('CƯỚP TINH LINH!', "FAMILIAR SEIZED!"), nullSpirit: tr('PHÁ BÙA!', "CHARM BROKEN!"),
   barren: tr('CẰN CỖI!', "BARREN!"), shatter: tr('VỠ TAN!', "SHATTERED!"), heal: tr('HỒI MÁU!', "HEALED!"), cleanse: tr('THANH TẨY!', "CLEANSED!"), draw: tr('RÚT BÀI!', "DRAW!"), peek: tr('NHÌN TRỘM!', "PEEK!"), blind: tr('MÙ LÒA!', "BLINDED!"), clock: tr('XOAY GIỜ!', "TIME TURNS!"), seal: tr('ẤN SOLOMON!', "SOLOMON'S SEAL!"), warded: tr('VÔ HIỆU!', "NULLIFIED!") };
-const WORD_COL = { backlash: '#ff4a2a', smash: '#ff5a2a', pierce: '#bfe8ff', sick: '#9fe05f', wound: '#ff4a3a', fear: '#c08af0', sickfear: '#b0d060', unbuff: '#d0d0d0', courage: '#ffd37a', buff: '#ffb020',
+const ROYAL = tr('Uy quyền Vua: Hủy đòn, Đổi ý, Mang đi và Hòa giải của quỷ cấp thấp hơn không chạm được tới Vua.', "Royal Authority: a lesser demon's Cancel, Change of mind, Carry off and Reconcile cannot touch a King.");
+WORDS.royal = tr('UY QUYỀN!', "ROYAL AUTHORITY!");
+const WORD_COL = { royal: '#ffd75a', backlash: '#ff4a2a', smash: '#ff5a2a', pierce: '#bfe8ff', sick: '#9fe05f', wound: '#ff4a3a', fear: '#c08af0', sickfear: '#b0d060', unbuff: '#d0d0d0', courage: '#ffd37a', buff: '#ffb020',
   shield: '#8fd0ff', invis: '#d0d8ff', block1: '#ffffff', immune: '#ffd37a', foresee: '#c9a6ff', punish: '#ff7a5a', heal: '#8fe07a', cleanse: '#ffffff', seal: '#ffd75a', spirit: '#9fe0ff' };
 // Called with each record as it is shown, on top of the quieter effects in spawnFx.
 function loudFx(e) {
@@ -3590,6 +3599,7 @@ function drawViewerPhone(v = state.view, close = () => { state.view = null; }) {
     const ally = G && side === 0 && G.phase === 'plan' ? S.slots.filter((q) => q && q !== c).map((q) => q.id) : undefined;
     B.push(['h', tr('Chiêu thức', "Abilities")]);
     def.abil.forEach((a, i) => B.push(['ab', a.n, a.d, v.info.ab === i]));
+    if (def.tier === 3) B.push(['p', ROYAL]);
     if (G && !v.grim) { // the Grimoire is read outside a match: no conditions to check against
       B.push(['gap'], ['h', tr('Điều kiện triệu hồi', "Summoning conditions")]);
       for (const cnd of condList(G, side, c.id, ally)) B.push(['cond', cnd.t, cnd.ok]);
@@ -3690,6 +3700,7 @@ function drawViewer() {
   for (const z of SIZES) {
     const [nz, dz, lh] = z; let need = 34 + 30;
     for (const a of def.abil) need += nz + 6 + wrapLines(a.d, tw2 - 14, dz).length * lh + 8;
+    if (def.tier === 3) need += wrapLines(ROYAL, tw2, dz).length * lh + 6;
     for (const cnd of conds) need += wrapLines(cnd.t, tw2 - 22, dz).length * lh;
     if (need <= h - 90) { pick = z; break; }
   }
@@ -3702,6 +3713,7 @@ function drawViewer() {
     text(a.n, tx2, ty, nz, on ? '#ffd37a' : '#e6c98a', 'left', 'bold'); ty += nz + 6;
     ty += wrapText(a.d, tx2 + 14, ty, tw2 - 14, dz, '#e8d8b8', lh); ty += 8;
   });
+  if (def.tier === 3) { ty += wrapText(ROYAL, tx2, ty, tw2, dz, '#ffd37a', lh, 'left', 'italic') + 6; }
   ty += 10;
   text(tr('Điều kiện triệu hồi', "Summoning conditions"), tx2, ty, nz + 2, '#f0d9a8', 'left', 'bold'); ty += 28;
   for (const cnd of conds) { drawCheck(tx2 + 6, ty, cnd.ok); ty += wrapText(cnd.t, tx2 + 22, ty, tw2 - 22, dz, '#e8d8b8', lh); }
@@ -3850,6 +3862,7 @@ const scenes = {
 
 // ---- The rules, on four pages, opened from the title screen ----
 const rules = { open: false, page: 0 };
+const ROYAL_RULE = tr('Uy quyền Vua: Hủy đòn, Đổi ý, Mang đi và Hòa giải của quỷ cấp thấp hơn không chạm được tới Vua; chiêu nhắm sẽ nhắm qua Vua sang quỷ khác. Chỉ Vua mới chặn được Vua.', "Royal Authority: a lesser demon's Cancel, Change of mind, Carry off and Reconcile cannot touch a King; an aimed ability passes over him to another demon. Only a King can stop a King.");
 const RULE_PAGES = [
   { title: tr('Mục tiêu và một lượt', "The goal and a turn"), lines: [
     tr(`Mỗi bên có ${tune.startHp} máu và ${tune.handSize} lá đầu ván. Hạ máu đối thủ về 0 là thắng; cả hai cùng về 0 trong một lượt là hòa.`, `Each side starts with ${tune.startHp} HP and ${tune.handSize} cards. Bring your opponent to 0 HP to win; if both reach 0 in the same turn, it is a draw.`),
@@ -3870,6 +3883,7 @@ const RULE_PAGES = [
     tr(`Ấn Solomon là vòng vàng dưới ô vật phẩm, mỗi bên luôn có một. Đặt quỷ đang ngoài giờ xuống ô, rồi bấm Ấn (hoặc phím A) để trói nó: lượt đó quỷ được gọi như đúng giờ.`, "Solomon's Seal is the gold ring below the item slot; each side always has one. Lay a demon that is out of its hours in a slot, then press the Seal (or key A) to bind it: that turn it is summoned as if in its hours."),
     tr(`Ấn chỉ thay điều kiện giờ; các điều kiện khác vẫn phải đủ. Dùng xong, Ấn nghỉ ${tune.sealCooldown} lượt (con số hiện trên Ấn). Đối thủ cũng có Ấn của nó.`, `The Seal replaces only the hour condition; the others still apply. Once used, it rests ${tune.sealCooldown} turns (the number shows on the Seal). Your opponent has a Seal too.`),
     tr('Chín Vua là lá mạnh nhất nhưng khó gọi nhất: đúng giờ Vua và đủ 4 điều kiện, thường cần vật phẩm của riêng mình (Ấn đeo ngực, Nhẫn phép, Lễ vật).', "The nine Kings are the strongest cards and the hardest to summon: in a King's hour with all 4 conditions, often needing your own item (Lamen, Magic ring, Offering)."),
+    ROYAL_RULE,
     tr('Vua đến được thì có màn giáng lâm riêng của mình kèm ba hồi chuông. Bấm phím hoặc chạm màn hình để bỏ qua.', "A King who comes has his own entrance with three tolls of the bell. Press a key or tap the screen to skip it."),
   ] },
   { title: tr('Thứ tự các chiêu', "Order of abilities"), steps: [tr('Đổi ý, Mang đi', "Change of mind, Carry off"), tr('Khiên', "Shields"), tr('Quấy phá', "Disruption"), tr('Đánh', "Strikes"), tr('Hồi', "Heals")], lines: [
