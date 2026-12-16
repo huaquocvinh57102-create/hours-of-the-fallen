@@ -1,0 +1,63 @@
+# Builds the native apps (Android in Java, iOS in Swift) on every pull request that touches the game
+# or the apps. The Android build is kept as a downloadable APK for trying on a phone.
+# Nothing is published from here: no store upload, no signing keys.
+name: Native apps
+
+on:
+  pull_request:
+    paths: ['public/**', 'native/**', 'tests/core-check.js', '.github/workflows/native.yml']
+  push:
+    branches: [main]
+    paths: ['public/**', 'native/**', 'tests/core-check.js', '.github/workflows/native.yml']
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Rules bundle runs in a bare engine
+        run: node tests/core-check.js 2
+      - name: Build the APK
+        run: gradle -p native/android assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hours-of-the-fallen-android-debug
+          path: native/android/app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Xcode project
+        working-directory: native/ios
+        run: |
+          brew install xcodegen
+          xcodegen
+      - name: Build for the simulator (no signing)
+        working-directory: native/ios
+        run: |
+          set -o pipefail
+          xcodebuild -project HoursOfTheFallen.xcodeproj -scheme HoursOfTheFallen -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build | tail -n 60
+      - name: The rules bundle is inside the app
+        run: |
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products" -name '*.app' -maxdepth 2 | head -1)
+          ls -la "$APP/hotf-core.js" "$APP/art"

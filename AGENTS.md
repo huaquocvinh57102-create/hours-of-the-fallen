@@ -21,6 +21,7 @@ Expert) and online play through our own server. Languages: Vietnamese and Englis
 | `public/assets/` | Art, music, sounds, icon. Every file has an entry in `public/assets/provenance.yaml`. |
 | `server.js`, `engine.js` | Online server (Render). `engine.js` runs the rules from `public/index.html` in a Node sandbox. |
 | `app/` | iOS app (Capacitor). `app/prepare-web.js` copies `public/` into the app. |
+| `native/` | Native apps: iOS in Swift, Android in Java. They run the rules from `public/index.html` via `native/core/` (see `native/README.md`). |
 | `tests/` | Headless rules test, online-engine check, touch tests (see below). |
 | `.github/workflows/` | `checks.yml` (every PR), `itch.yml` (itch.io upload), `ios.yml` (TestFlight). |
 
@@ -74,6 +75,7 @@ that area reviews that part.
 
 ```bash
 node tests/engine-check.js            # the online server can still load the game (vi, en)
+node tests/core-check.js              # the native apps' rules bundle plays whole matches in a bare JS engine
 node tests/sim.js 30 1                # 30 computer-vs-computer games, rule invariants every turn
 node tests/sim.js 600 3 --report      # balance report per demon (slow: ~20 min)
 (cd public && python3 -m http.server 8795 &)
