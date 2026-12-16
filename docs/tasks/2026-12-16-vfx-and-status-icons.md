@@ -21,6 +21,9 @@ they feel like part of the same old grimoire.
    and legend (r = 10), and large in the card viewer (r = 50 to 110), so they must read at all sizes.
    Also the status glow `drawStatusAura()` and colours in `ST_COL`.
 
+You may add effects where a moment feels empty, and remove or merge ones that add nothing.
+List every effect you added, removed or merged, with one line on why, in the pull request.
+
 Out of scope for now: King entrances (`drawKingIntros()`), the Bael 3D work (paused), menus, card art.
 
 ## Look
