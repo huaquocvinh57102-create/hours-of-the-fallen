@@ -210,7 +210,7 @@ struct TableView: View {
             }
             .buttonStyle(Pill())
             .simultaneousGesture(LongPressGesture().onEnded { _ in game.takeBack(k) })
-            if s.card.timed == true && v.sealReady {
+            if v.sealReady && (game.sealable.contains(s.card.uid) || s.seal) {
                 Button(s.seal ? tr("✦ Ấn Solomon đang giữ con này (bấm để bỏ)", "✦ Solomon's Seal binds this one (tap to let go)")
                        : tr("Dùng Ấn Solomon cho con này", "Use Solomon's Seal on this one")) { game.toggleSeal(k) }.buttonStyle(Pill())
             }

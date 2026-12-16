@@ -44,7 +44,14 @@ function play(call, diff, seed) {
       const ok = call('check', { ...plan, slots }).slots.every(s => s.cond.every(x => x.ok));
       if (ok || roll(25) === 0) plan.slots = slots; // now and then a summoning against the conditions
     }
+    // the Seal: try it on any laid demon; the rules keep it only for one out of its hour
+    const sealTry = v.sealReady && plan.slots.length ? roll(plan.slots.length) : -1;
+    if (sealTry >= 0) plan.slots[sealTry].seal = true;
+    const judged = plan.slots.length ? call('check', plan).slots : [];
     const r = call('reveal', plan);
+    // what check() promised is what the reveal judged: a demon shown as callable never turns on its caller
+    judged.forEach((j, i) => { if (j.cond.every(x => x.ok) && r.plays[0][i].failed) throw new Error('check said ok, reveal said failed: ' + r.plays[0][i].id); });
+    if (sealTry >= 0 && !judged[sealTry].sealable && r.plays[0][sealTry].seal) throw new Error('Seal spent on a demon in its hour');
     if (!Array.isArray(r.log) || r.plays.length !== 2) throw new Error('bad reveal');
     for (const e of r.log) if (typeof e.title !== 'string' || typeof e.txt !== 'string') throw new Error('log line without text');
     v = r.view;

@@ -168,7 +168,8 @@ public class MainActivity extends Activity {
                 Button b = button(slotLabel(s, k), v -> cycleAbility(kk));
                 b.setOnLongClickListener(v -> { slots.remove(kk); refreshCheck(); return true; });
                 mine.addView(b);
-                if (s.card.optBoolean("timed") && view.optBoolean("sealReady")) {
+                boolean canSeal = slotCheck != null && slotCheck.optJSONObject(k) != null && slotCheck.optJSONObject(k).optBoolean("sealable");
+                if (view.optBoolean("sealReady") && (canSeal || s.seal)) {
                     mine.addView(button(s.seal ? tr("✦ Ấn Solomon đang giữ con này (bấm để bỏ)", "✦ Solomon's Seal binds this one (tap to let go)")
                             : tr("Dùng Ấn Solomon cho con này", "Use Solomon's Seal on this one"), v -> toggleSeal(kk)));
                 }

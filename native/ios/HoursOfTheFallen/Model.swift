@@ -48,6 +48,7 @@ final class Game: ObservableObject {
     @Published var spAb = 0
     @Published var swapMode = false
     @Published var checks: [Int: [Cond]] = [:]
+    @Published var sealable: Set<Int> = []  // slots whose demon is out of its hour: the Seal may bind them
     @Published var error: String?
     private var core: GameCore?
 
@@ -83,7 +84,7 @@ final class Game: ObservableObject {
     }
     var lastDiff = 1
 
-    func clearPlan() { slots = []; item = nil; spirit = nil; swapMode = false; checks = [:]; spAb = view?.me.spirit?.ab ?? 0 }
+    func clearPlan() { slots = []; item = nil; spirit = nil; swapMode = false; checks = [:]; sealable = []; spAb = view?.me.spirit?.ab ?? 0 }
 
     var placed: Set<Int> { Set(slots.map { $0.card.uid } + [item?.uid, spirit?.uid].compactMap { $0 }) }
     var handLeft: [Card] { (view?.me.hand ?? []).filter { !placed.contains($0.uid) } }
@@ -133,11 +134,14 @@ final class Game: ObservableObject {
         return a
     }
 
-    private struct CheckAnswer: Decodable { struct S: Decodable { var uid: Int; var cond: [Cond] }; var slots: [S] }
+    private struct CheckAnswer: Decodable { struct S: Decodable { var uid: Int; var cond: [Cond]; var sealable: Bool? }; var slots: [S] }
     func refreshCheck() {
-        if slots.isEmpty { checks = [:]; return }
+        if slots.isEmpty { checks = [:]; sealable = []; return }
         core?.call("check", plan, as: CheckAnswer.self) { [weak self] r in
-            if case .success(let a) = r { self?.checks = Dictionary(a.slots.map { ($0.uid, $0.cond) }, uniquingKeysWith: { x, _ in x }) }
+            if case .success(let a) = r {
+                self?.checks = Dictionary(a.slots.map { ($0.uid, $0.cond) }, uniquingKeysWith: { x, _ in x })
+                self?.sealable = Set(a.slots.filter { $0.sealable == true }.map { $0.uid })
+            }
         }
     }
 

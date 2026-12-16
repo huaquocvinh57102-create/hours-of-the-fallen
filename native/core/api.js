@@ -92,14 +92,30 @@ const HOTF = (() => {
     return { slots, item, spirit, spAb: a.spAb | 0 };
   }
 
-  // What the conditions say for the cards as they now lie on the table (the Seal counted).
+  // Slots whose demon is out of its hour: the ones the Seal can bind (sealTargets() in the web game).
+  function sealable(pl) {
+    const me = G.p[0], keep = me.sealId; me.sealId = null;
+    const out = pl.slots.map(x => hasTimeCond(D[x.card.id]) && condList(G, 0, x.card.id, pl.slots.filter(y => y !== x).map(y => y.card.id)).some(c => c.time && !c.ok));
+    me.sealId = keep; return out;
+  }
+  // The cards of a plan leave the hand while it is judged, as they do when laid on the web table.
+  function withPlanOut(pl, fn) {
+    const me = G.p[0], keep = me.hand.slice(), out = new Set([...pl.slots.map(x => x.card), pl.item, pl.spirit].filter(Boolean));
+    me.hand = me.hand.filter(c => !out.has(c));
+    try { return fn(); } finally { me.hand = keep; }
+  }
+
+  // What the conditions say for the cards as they now lie on the table (the Seal counted), and which
+  // of them the Seal may bind.
   function check(a) {
     let pl; try { pl = readPlan(a); } catch (e) { return { error: String(e.message) }; }
-    const me = G.p[0], keep = me.sealId, sealed = pl.slots.find(x => x.seal);
-    me.sealId = sealed ? sealed.card.id : null;
-    const out = pl.slots.map(x => ({ uid: x.card.uid, cond: condList(G, 0, x.card.id, pl.slots.filter(y => y !== x).map(y => y.card.id)).map(c => ({ t: c.t, ok: !!c.ok, time: !!c.time })) }));
-    me.sealId = keep;
-    return { slots: out };
+    return withPlanOut(pl, () => {
+      const me = G.p[0], keep = me.sealId, sealed = pl.slots.find(x => x.seal), can = sealable(pl);
+      me.sealId = sealed ? sealed.card.id : null;
+      const out = pl.slots.map((x, i) => ({ uid: x.card.uid, sealable: can[i], cond: condList(G, 0, x.card.id, pl.slots.filter(y => y !== x).map(y => y.card.id)).map(c => ({ t: c.t, ok: !!c.ok, time: !!c.time })) }));
+      me.sealId = keep;
+      return { slots: out };
+    });
   }
 
   // doReveal(), then the rest of the turn (nextEffect's end of turn, finishTurn), then the next plan.
@@ -108,6 +124,7 @@ const HOTF = (() => {
     let pl; try { pl = readPlan(a); } catch (e) { return { error: String(e.message) }; }
     const me = G.p[0], op = G.p[1];
     for (const c of [...pl.slots.map(x => x.card), pl.item, pl.spirit]) if (c) me.hand.splice(me.hand.indexOf(c), 1);
+    const can = sealable(pl); pl.slots.forEach((x, i) => { if (!can[i]) x.seal = false; }); // the Seal is never spent on a demon already in its hour
     me.sealId = null;
     const plays = [pl.slots, ai.plays.map((x, i) => ({ card: x.card, ab: x.ab, slot: i, tgt: x.tgt, seal: !!x.seal }))];
     turnPlayed = G.turn;
