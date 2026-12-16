@@ -1,0 +1,53 @@
+# Runs on every pull request (and on main): the checks a change must pass before it is merged.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Online server can still load the game (vi, en)
+        run: node tests/engine-check.js
+
+      - name: Computer vs computer, 30 games, rules invariants
+        run: node tests/sim.js 30 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Browser for the touch tests
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+
+      - name: Touch tests (phone tutorial, phone match, desktop match)
+        env:
+          GAME_URL: http://localhost:8795/index.html
+          SHOTS: test-shots
+        run: |
+          (cd public && python -m http.server 8795 > /dev/null 2>&1 &)
+          sleep 2
+          python tests/monkey.py phone vi tutorial 1 600
+          python tests/monkey.py phone en match 2 500
+          python tests/monkey.py desk vi match 3 500
+
+      - name: Screenshots of anything stuck
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stuck-screens
+          path: test-shots/
+          if-no-files-found: ignore
