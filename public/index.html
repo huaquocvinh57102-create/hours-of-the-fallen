@@ -539,7 +539,7 @@ function noise(dur, type, freq, vol, delay = 0, toFreq, q = 1) {
 // Loaded once audio starts. Over http they are decoded into the Web Audio graph (so the
 // "Hiệu ứng" slider and mute apply); opened from a file, the browser blocks that, so they play as
 // <audio> clones at the same volume. A missing file simply falls back to the synthesised sound.
-const SAMPLE_NAMES = ['place', 'draw', 'shuffle', 'reveal', 'hit', 'backlash', 'shield', 'heal', 'curse', 'spirit', 'bell', 'win', 'lose', 'glass', 'kingbell', 'toll', 'firework', 'voice_bael', 'voice_paimon', 'voice_beleth', 'voice_purson', 'voice_asmoday', 'voice_vine', 'voice_balam', 'voice_zagan', 'voice_belial'];
+const SAMPLE_NAMES = ['place', 'draw', 'shuffle', 'reveal', 'hit', 'backlash', 'shield', 'heal', 'curse', 'spirit', 'bell', 'win', 'lose', 'glass', 'kingbell', 'toll', 'firework', 'voice_bael', 'voice_paimon', 'voice_beleth', 'voice_purson', 'voice_asmoday', 'voice_vine', 'voice_balam', 'voice_zagan', 'voice_belial', 'page'];
 const samples = {}; // name -> { buf } | { el } | null (missing)
 let samplesAsked = false;
 function loadSamples() {
@@ -597,6 +597,7 @@ const SFX = {
   cardPlace() { if (sample('place', 0.7)) return; noise(0.09, 'bandpass', 1800, 0.35, 0, 900, 0.8); tone(120, 0.12, 'sine', 0.18); },
   cardReturn() { if (sample('draw', 0.5, 0, 1.15)) return; noise(0.16, 'bandpass', 900, 0.22, 0, 2600, 0.9); },
   draw(i = 0) { if (sample('draw', 0.55, i * 0.11, 1 + i * 0.03)) return; noise(0.22, 'bandpass', 700, 0.2, i * 0.09, 3200, 0.7); tone(520 + i * 40, 0.05, 'triangle', 0.04, i * 0.09 + 0.15); },
+  page() { if (sample('page', 0.8)) return; noise(0.12, 'bandpass', 1800, 0.12, 0, 900, 1.1); },
   shuffle() { if (sample('shuffle', 0.8)) return; for (let i = 0; i < 5; i++) noise(0.05, 'bandpass', 2200, 0.18, i * 0.045, 1400, 1.2); },
   item(id) { const f = id === 'offering' ? 380 : id === 'triangle' ? 660 : 1320; tone(f, 0.6, 'sine', 0.12); tone(f * 2.7, 0.4, 'sine', 0.05); noise(0.06, 'highpass', 3000, 0.1); },
   tick() { noise(0.03, 'highpass', 2500, 0.25); tone(900, 0.04, 'square', 0.04); },

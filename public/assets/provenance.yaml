@@ -312,3 +312,9 @@
   source: {flow: "Hours of the Fallen - SFX", generation: "GWPJQJVVa265OKzswZDO"}
   date: 2026-12-16
   ships: true
+- path: assets/sfx/page.mp3
+  origin: ai
+  tool: "ElevenLabs Sound Effects v3 (eleven_text_to_sound_v3), generated on the person's account at their request (one take); leading silence trimmed, peak-normalised and faded out with ffmpeg"
+  source: {flow: "Hours of the Fallen - SFX", generation: "xtOd9HMygofbPc6NcqVH"}
+  date: 2026-12-16
+  ships: true
