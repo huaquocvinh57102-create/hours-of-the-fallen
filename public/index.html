@@ -2371,12 +2371,199 @@ function drawWing(x, y, dir, s, col) {
   for (let i = 0; i < 6; i++) { const fx = 260 - i * 44, fy = -60 + i * 22; ctx.quadraticCurveTo(fx - 10, fy + 40, fx - 44, fy + 22); }
   ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
 }
-function drawKingIntros() {
-  const S = state;
-  for (const f of S.fx) {
+// Local to the renderer: no GL objects in state or in the online engine.
+const baelMode = params.get('fx3d');
+const baelEnabled = baelMode === '1' || baelMode === 'bael';
+let baelGL, baelPreview;
+function releaseBael() {
+  if (!baelGL) return;
+  const {gl,program,texture,buffer} = baelGL;
+  if (texture) gl.deleteTexture(texture);
+  if (buffer) gl.deleteBuffer(buffer);
+  if (program) gl.deleteProgram(program);
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  baelGL = null;
+}
+function baelMesh(f) {
+  const surface = document.createElement('canvas');
+  surface.width = PHONE ? 384 : 640;
+  surface.height = surface.width;
+  const gl = surface.getContext('webgl', { antialias:false, depth:false });
+  if (!gl) return null;
+  const smoke = document.createElement('canvas');
+  baelGL = { gl, f, smoke };
+  smoke.width = smoke.height = 128;
+  const brush = smoke.getContext('2d');
+  const cloud = brush.createRadialGradient(64,64,0,64,64,64);
+  cloud.addColorStop(0,'#090508');
+  cloud.addColorStop(1,'rgba(9,4,6,0)');
+  brush.fillStyle = cloud;
+  brush.fillRect(0,0,128,128);
+  const program = baelGL.program = gl.createProgram();
+  function shader(type, source) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, source);
+    gl.compileShader(s);
+    gl.attachShader(program, s);
+    gl.deleteShader(s);
+  }
+  shader(gl.VERTEX_SHADER, `
+    attribute vec3 point;
+    uniform vec3 camera;
+    varying vec2 uv;
+    void main() {
+      uv = point.xy;
+      vec3 p = vec3((uv.x-.5)*1.52, (.5-uv.y)*1.824, point.z);
+      float a = camera.x, b = camera.y;
+      p.xz = mat2(cos(a),-sin(a),sin(a),cos(a))*p.xz;
+      p.yz = mat2(cos(b),-sin(b),sin(b),cos(b))*p.yz;
+      gl_Position = vec4(p.xy,0.,camera.z-p.z*.32);
+    }`);
+  shader(gl.FRAGMENT_SHADER, `
+    precision mediump float;
+    varying vec2 uv;
+    uniform sampler2D art;
+    void main() {
+      vec3 ink = texture2D(art,uv).rgb;
+      // Retain pale highlights inside the faces while lifting paper from the silhouette.
+      float head = min(length((uv-vec2(.51,.25))*vec2(5.9,4.)),
+                   min(length((uv-vec2(.22,.24))*vec2(6.8,6.5)),
+                       length((uv-vec2(.77,.27))*vec2(6.6,8.))));
+      float body = length((uv-vec2(.51,.47))*vec2(4.9,3.8));
+      float paper = smoothstep(.32,.64,ink.g)*smoothstep(.68,1.,min(head,body));
+      float edge = min(uv.x,1.-uv.x);
+      float alpha = (1.-paper)*smoothstep(0.,.055,edge)*smoothstep(0.,.025,uv.y)*(1.-smoothstep(.70,.94,uv.y));
+      gl_FragColor = vec4(ink*vec3(1.45,1.23,.98)*alpha,alpha);
+    }`);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  // Relief map in engraving coordinates. Crown, muzzle and bent forelegs project
+  // farther than the two flanking heads and the abdomen.
+  const vertices = [];
+  function vertex(x,y) {
+    const mound = (u,v,w,h) => Math.exp(-(((x-u)/w)**2 + ((y-v)/h)**2));
+    const z = .32*mound(.51,.25,.16,.26) + .17*mound(.2,.24,.14,.16)
+      + .18*mound(.79,.26,.15,.16) + .14*mound(.51,.58,.26,.18)
+      + .24*mound(.22,.65,.1,.28) + .24*mound(.78,.65,.1,.28);
+    vertices.push(x,y,z);
+  }
+  const n = 48;
+  for (let i=0; i<n; i++) for (let j=0; j<=n; j++) {
+    const x = (i%2 ? n-j : j)/n;
+    vertex(x,i/n); vertex(x,(i+1)/n);
+  }
+  const buffer = baelGL.buffer = gl.createBuffer(), pos = gl.getAttribLocation(program,'point');
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(pos);
+  gl.vertexAttribPointer(pos,3,gl.FLOAT,false,0,0);
+  baelGL.texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,baelGL.texture);
+  for (const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,ART.bael);
+  const camera = gl.getUniformLocation(program,'camera');
+  baelGL.render = (rise,t) => {
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform3f(camera,-.32+.39*rise+.05*Math.sin(t*3),.23-.31*rise,.95+.14*rise);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,vertices.length/3);
+    return surface;
+  };
+  return baelGL;
+}
+function drawBael(f,env) {
+  if (f.noGL || !ART.bael) return false;
+  try {
+    if (baelGL && baelGL.f !== f) releaseBael();
+    if (!baelGL) baelMesh(f);
+    if (!baelGL || baelGL.gl.isContextLost()) throw Error('WebGL unavailable');
+  } catch {
+    releaseBael(); f.noGL = true; return false;
+  }
+  const t = f.t;
+  function ease(start,end) {
+    const u = Math.max(0,Math.min(1,(t-start)/(end-start)));
+    return u*u*(3-2*u);
+  }
+  const turn = -Math.cos(Math.PI*ease(.1,.76)), fire = ease(.55,1.1);
+  const gate = ease(1.04,2.1), rise = ease(1.24,2.86);
+  const impact = ease(2.72,2.84)*(1-ease(2.84,3.15));
+  ctx.save();
+  ctx.globalAlpha = env;
+  ctx.translate(W/2+impact*5*Math.sin(91*t),H/2+impact*4*Math.cos(78*t));
+  const light = ctx.createRadialGradient(0,0,5,0,0,650);
+  light.addColorStop(0,'#ffcd72');
+  light.addColorStop(.22+gate*.14,'#9b3515');
+  light.addColorStop(.66,'#240706');
+  light.addColorStop(1,'#080405');
+  ctx.fillStyle = light; ctx.fillRect(-720,-420,1440,840);
+  ctx.save(); ctx.rotate(t*.065);
+  for (let i=0;i<42;i++) {
+    ctx.rotate(2.4);
+    ctx.fillStyle = 'rgba(255,186,75,'+(.035+gate*hashR(i)*.17)+')';
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(800,0); ctx.lineTo(800,8+hashR(i+4)*65); ctx.fill();
+  }
+  ctx.restore();
+  const crack = new Path2D();
+  for (let i=0;i<=24;i++) crack.lineTo((hashR(i+8)-.5)*32,i*20-240);
+  for (const side of [-1,1]) {
+    ctx.save();
+    ctx.globalAlpha = env*(1-.84*rise);
+    ctx.translate(side*gate*255,gate*40);
+    ctx.transform(Math.max(.015,Math.abs(turn))*(1-.59*gate),side*gate*.24,0,1-.18*gate,0,0);
+    const half = new Path2D(crack);
+    half.lineTo(side*175,240); half.lineTo(side*175,-240); half.closePath(); ctx.clip(half);
+    drawCard(f.card,-165,-231,330,{faceDown:turn<0,ability:f.ab});
+    if (turn>0) {
+      ctx.fillStyle = 'rgba(41,4,0,.64)'; ctx.beginPath(); ctx.arc(0,32,105,0,7); ctx.fill();
+      ctx.shadowColor = '#ff2400'; ctx.shadowBlur = 22*fire;
+      drawSigil('bael',0,32,90,'#ff3a08');
+      drawSigil('bael',0,32,90,'#ffde82');
+      ctx.strokeStyle = '#fff4ac'; ctx.lineWidth = 6;
+      ctx.setLineDash([650*ease(.88,1.32),900]); ctx.stroke(crack);
+    }
+    ctx.restore();
+  }
+  if (gate>0) {
+    for (let i=0;i<38;i++) {
+      const u = (hashR(i)+t*.32)%1, r = 48+u*142;
+      const x = (i%2?1:-1)*gate*(90+u*380+60*Math.sin(t+i)), y = 250-u*550+110*Math.sin(i);
+      ctx.globalAlpha = env*gate*Math.sin(u*Math.PI);
+      ctx.drawImage(baelGL.smoke,x-r,y-r,2*r,2*r);
+    }
+    ctx.save();
+    ctx.globalAlpha = env*ease(1.26,1.68);
+
+    const size = 270+rise*350;
+    ctx.drawImage(baelGL.render(rise,t),-size/2,130-78*rise-size/2,size,size);
+    ctx.restore();
+  }
+  for (let i=0;i<148;i++) {
+    const u = (hashR(i)+t*(.18+.21*hashR(i+1)))%1;
+    const x = (hashR(i+9)-.5)*(340+gate*870)+25*Math.sin(t*3+i);
+    ctx.globalAlpha = env*fire*Math.sin(u*Math.PI);
+    ctx.fillStyle = i%3?'#ff8435':'#fff2a3';
+    ctx.fillRect(x,360-u*740,1+i%3,2+i%7);
+  }
+  ctx.restore();
+  return true;
+}
+
+function drawKingIntros(effects = state.fx) {
+  for (const f of effects) {
     if (f.k !== 'king' || f.t < 0) continue;
     const p = Math.min(1, f.t / f.dur), t = f.t, c = f.p;
     const env = Math.min(1, p / 0.08) * Math.min(1, (1 - p) / 0.18);
+    if (f.id === 'bael' && baelEnabled && drawBael(f,env)) {
+      if (p > .69) {
+        ctx.save();
+        ctx.globalAlpha = env;
+        drawKingBanner(f,70,(p-.69)*1.6,env);
+        ctx.restore();
+      }
+      continue;
+    }
     const tint = { vine: '8,14,40', asmoday: '40,6,0', zagan: '30,0,6', bael: '4,10,4' }[f.id] || '0,0,0';
     ctx.save(); ctx.fillStyle = `rgba(${tint},${0.68 * env})`; ctx.fillRect(-40, -40, W + 80, H + 80);
     ctx.globalAlpha = env;
@@ -2456,19 +2643,20 @@ function drawKingIntros() {
       ctx.beginPath(); ctx.moveTo(-50, 20); ctx.lineTo(-56, -22); ctx.lineTo(-28, 0); ctx.lineTo(0, -34); ctx.lineTo(28, 0); ctx.lineTo(56, -22); ctx.lineTo(50, 20); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.shadowBlur = 0; ['#c0203a', '#2a6ac0', '#c0203a'].forEach((col, i) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(-26 + i * 26, 8, 5, 0, Math.PI * 2); ctx.fill(); }); ctx.restore();
     }
-    // --- the herald's banner
-    const by = c.y < H / 2 ? H - 118 : 70;
-    const bw = 760 * Math.min(1, p / 0.12);
-    ctx.fillStyle = 'rgba(40,10,6,0.92)'; ctx.fillRect(W / 2 - bw / 2, by - 44, bw, 92);
-    ctx.strokeStyle = '#ffd75a'; ctx.lineWidth = 2.5; ctx.strokeRect(W / 2 - bw / 2, by - 44, bw, 92); ctx.strokeRect(W / 2 - bw / 2 + 6, by - 38, bw - 12, 80);
-    if (p > 0.1) {
-      ctx.globalAlpha = env * Math.min(1, (p - 0.1) / 0.1);
-      const name = tr(`VUA ${D[f.id].name.toUpperCase()} GIÁNG LÂM`, `KING ${D[f.id].name.toUpperCase()} ARRIVES`);
-      ctx.font = `bold 46px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-      ctx.lineWidth = 6; ctx.strokeStyle = '#1a0804'; ctx.strokeText(name, W / 2, by - 10); ctx.shadowColor = '#ffb020'; ctx.shadowBlur = 22; ctx.fillStyle = '#ffd75a'; ctx.fillText(name, W / 2, by - 10); ctx.shadowBlur = 0;
-      text(KING_EPITHET[f.id] || '', W / 2, by + 28, 19, '#f0d9a8', 'center', 'italic');
-    }
+    drawKingBanner(f,c.y < H / 2 ? H - 118 : 70,p,env);
     ctx.restore();
+  }
+}
+function drawKingBanner(f,by,p,env) {
+  const bw = 760 * Math.min(1, p / 0.12);
+  ctx.fillStyle = 'rgba(40,10,6,0.92)'; ctx.fillRect(W / 2 - bw / 2, by - 44, bw, 92);
+  ctx.strokeStyle = '#ffd75a'; ctx.lineWidth = 2.5; ctx.strokeRect(W / 2 - bw / 2, by - 44, bw, 92); ctx.strokeRect(W / 2 - bw / 2 + 6, by - 38, bw - 12, 80);
+  if (p > 0.1) {
+    ctx.globalAlpha = env * Math.min(1, (p - 0.1) / 0.1);
+    const name = tr(`VUA ${D[f.id].name.toUpperCase()} GIÁNG LÂM`, `KING ${D[f.id].name.toUpperCase()} ARRIVES`);
+    ctx.font = `bold 46px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.lineWidth = 6; ctx.strokeStyle = '#1a0804'; ctx.strokeText(name, W / 2, by - 10); ctx.shadowColor = '#ffb020'; ctx.shadowBlur = 22; ctx.fillStyle = '#ffd75a'; ctx.fillText(name, W / 2, by - 10); ctx.shadowBlur = 0;
+    text(KING_EPITHET[f.id] || '', W / 2, by + 28, 19, '#f0d9a8', 'center', 'italic');
   }
 }
 
@@ -4106,6 +4294,15 @@ function showEffect() {
 
 // ---- Loop: fixed step, frame time clamped ---------------------------------------------
 function step() {
+  if (baelPreview) {
+    if (ART.bael) baelPreview.t += STEP;
+    else baelPreview.wait += STEP;
+    if (hit.size || mouse.clicks.length || baelPreview.t >= KING_DUR || baelPreview.wait >= KING_DUR) baelPreview = null;
+    hit.clear(); mouse.clicks.length = 0; return;
+  }
+  if (baelEnabled && scene === 'play' && hit.size && state?.fx?.some(f => f.id === 'bael' && f.k === 'king' && f.t >= 0)) {
+    hit.clear(); hit.add('Space');
+  }
   checkHold();
   if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); }
   if (pressed('KeyF')) { goFullscreen(); hit.delete('KeyF'); }
@@ -4133,7 +4330,14 @@ function checkCovers() {
     }
   }
 }
-function drawFrame() { if (CHECK) ui.covers = []; scenes[scene].draw(); if (CHECK) checkCovers(); sweepInputs(); }
+function drawFrame() {
+  if (CHECK) ui.covers = [];
+  scenes[scene].draw();
+  if (baelPreview && ART.bael) drawKingIntros([baelPreview]);
+  if (baelGL && baelGL.f !== baelPreview && (scene !== 'play' || !state.fx.includes(baelGL.f))) releaseBael();
+  if (CHECK) checkCovers();
+  sweepInputs();
+}
 function frame() { tick(); requestAnimationFrame(frame); }
 function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
 
@@ -4151,6 +4355,9 @@ window.game = {
 
 reset();
 scene = params.get('scene') || 'title';
+if (baelMode === 'bael' && scene === 'title' && !params.get('room')) {
+  baelPreview = { k:'king', id:'bael', card:{id:'bael',uid:0}, wait:0, t:0, dur:KING_DUR, p:{x:W/2,y:H/2} };
+}
 if (params.get('room')) enterOnline(); // a friend's invitation link opens the online room straight away
 last = clock.now();
 if (params.get('manual') === '1') drawFrame();
