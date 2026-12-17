@@ -1,0 +1,62 @@
+# Task: 2D design of the demon girl (story opponent for vs-computer mode)
+
+Assigned by: Claude (lead) · Implementer: Codex (GPT-6.3 Astra, High) · Owner approval: Quốc Vinh
+Area: art and look. **Design trial only**: work on branch `art/demon-girl-2d`, never touch `main`, never merge.
+No change to `public/index.html`, rules, numbers or AI.
+
+## Who she is (from the approved story)
+A man dreams he is in a low stone room lit by candles, playing cards at a scratched dark-wood table with a
+young demon woman. A clock with a cracked face and no hands hangs on the wall behind her. She is held by
+four chains: one wound from her **wrist** up to the shoulder, one round her **waist**, one tight round her
+**neck**, and one from her **chest** straight up to the clock. Each floor he wins, one chain breaks and her
+hair turns a little more pink. In floors 1–2 she never speaks; she only deals. At the very end she stands up,
+free, and they smile at each other. In the epilogue his wife (same face, pink hair tied up loosely, the same
+mole) makes coffee in a sunny kitchen.
+
+Fixed traits (must appear in every version):
+- Young woman, slim, very pale skin (faint blue veins at the wrist when chained).
+- **Red eyes**, warm like embers under ash, never glowing-evil.
+- **Small horns curving backwards** out of the hair.
+- **A small mole under her LEFT eye** (the key clue of the ending: keep it visible at any size).
+- Hair long, past the shoulders. Colour by stage (see below).
+
+## Make it ours, not a copy
+The owner got the idea from a trending drinking-duel game with a pink-haired demon girl. Our character must
+not look like that one. Avoid: X or cross-shaped pupils, drool or vomit gags, a drink glass, ram-style
+grey curled horns, neon purple club lighting, stitched/torn-shirt punk outfit, cross patterns.
+Ideas that belong to our game instead: horns slim and dark like **old clock hands** (one a little shorter, like
+an hour hand next to a minute hand); a dress in faded sepia/oxblood cloth like the card backs; a small brass
+clock key or broken clock hand as a hair pin; the chains in old dark iron with tiny engraved hour numerals.
+
+## Style
+The game's look is sepia copperplate engraving on aged parchment, dark red and old gold (see
+`public/assets/art/*.jpg`). For her: clean anime-leaning proportions so she reads as cute and alive on a phone,
+but **inked like the game**: fine line work, cross-hatching for shadows, parchment-toned paper, limited palette.
+Colour lives mostly in the hair and eyes. Chained = cold, grey, low saturation; freed = warm, rosy, candle-gold.
+
+## Deliver (all under `public/assets/character/demon-girl/` + a preview page)
+1. **Turnaround sheet**, chained version: front, three-quarter, side, back; full body; on parchment.
+2. **Two key looks**, full body, 1024×1536 PNG:
+   - `chained.png`: seated behind the table, all four chains, gloomy, ash-grey hair, head slightly bowed.
+   - `freed.png`: standing, no chains, bright pink hair, warm smile.
+3. **Hair stages**, bust shots 768×768 PNG, same pose, `stage-0.png` … `stage-4.png`:
+   0 ash grey · 1 roots blush pink · 2 pale peach-blossom pink · 3 mostly pink, a few grey tips · 4 vivid pink.
+   Chains present per stage: 0 all four · 1 no wrist chain · 2 no waist · 3 no neck · 4 none.
+4. **Expressions**, bust, 512×512 each: `neutral`, `glance` (looks up for a moment), `pained` (chain tightens),
+   `tiny-smile` (corner of the mouth, gone fast), `encourage` (soft, for when he loses), `smile` (freed).
+5. **Epilogue wife** bust 768×768 `wife.png`: same face and mole, pink hair tied up loosely, everyday clothes,
+   morning light. Horns are **not** shown, or only hinted by the hair shape (the ending stays open).
+6. **Layered version for animation later**: for `chained` and `freed`, also export separate transparent PNG
+   layers (back hair, body, face, eyes open/closed, mouth shapes, front hair, horns, each chain) so we can
+   animate blinking, breathing and chains breaking in canvas without redrawing.
+7. A preview page `public/character-preview.html` that shows everything above on parchment, with buttons to
+   step through stages 0→4 (no script errors on desktop 1280×720 and phone 852×393). Bilingual labels:
+   `tr`-style text not needed here; just write each label as "Tiếng Việt / English".
+8. One `provenance.yaml` entry per file (tool, prompt, date, `ships: false` because this is a trial).
+9. Screenshots of the preview page on desktop and phone in `docs/review/demon-girl/`.
+
+## Checks before you finish
+- `node tests/engine-check.js` and `node tests/sim.js 30 1` still pass (they should: no game code changes).
+- The mole is under the LEFT eye in every image (her left = viewer's right in a front view).
+- Write a 2–3 line plain-Vietnamese summary at the top of the pull request, and list anything you could
+  not make.
