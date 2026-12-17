@@ -41,16 +41,16 @@ These drawings are also the **reference for a 3D model later**, so they must wor
 - Separate close-ups: head front + side (hair volume, horn shape and where the horns grow out of the
   head), hands, shoes, the hair pin, one chain link and its cuffs (wrist, waist, neck, chest).
 - A colour palette strip with hex codes for skin, eyes, every hair stage, dress, chains, horns.
-Chained = cold, grey, low saturation; freed = warm, rosy. Colour lives mostly in the hair and eyes.
+Chained = cold, white hair, low saturation; freed = warm, rosy. Colour lives mostly in the hair and eyes.
 
 ## Deliver (all under `public/assets/character/demon-girl/` + a preview page)
 1. **Model sheet / turnaround** (most important): freed version AND chained version, front, three-quarter,
    side, back, A-pose, with guide lines, plus the close-ups and colour strip above.
 2. **Two key looks**, full body, 1024×1536 PNG:
-   - `chained.png`: seated behind the table, all four chains, gloomy, ash-grey hair, head slightly bowed.
+   - `chained.png`: seated behind the table, all four chains, gloomy, white hair, head slightly bowed.
    - `freed.png`: standing, no chains, bright pink hair, warm smile.
 3. **Hair stages**, bust shots 768×768 PNG, same pose, `stage-0.png` … `stage-4.png`:
-   0 ash grey · 1 roots blush pink · 2 pale peach-blossom pink · 3 mostly pink, a few grey tips · 4 vivid pink.
+   0 white · 1 roots blush pink · 2 pale peach-blossom pink · 3 mostly pink, a few white tips · 4 vivid pink.
    Chains present per stage: 0 all four · 1 no wrist chain · 2 no waist · 3 no neck · 4 none.
 4. **Expressions**, bust, 512×512 each: `neutral`, `glance` (looks up for a moment), `pained` (chain tightens),
    `tiny-smile` (corner of the mouth, gone fast), `encourage` (soft, for when he loses), `smile` (freed).
