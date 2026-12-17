@@ -28,14 +28,24 @@ Ideas that belong to our game instead: horns slim and dark like **old clock hand
 an hour hand next to a minute hand); a dress in faded sepia/oxblood cloth like the card backs; a small brass
 clock key or broken clock hand as a hair pin; the chains in old dark iron with tiny engraved hour numerals.
 
-## Style
-The game's look is sepia copperplate engraving on aged parchment, dark red and old gold (see
-`public/assets/art/*.jpg`). For her: clean anime-leaning proportions so she reads as cute and alive on a phone,
-but **inked like the game**: fine line work, cross-hatching for shadows, parchment-toned paper, limited palette.
-Colour lives mostly in the hair and eyes. Chained = cold, grey, low saturation; freed = warm, rosy, candle-gold.
+## Style (owner, 2026-12-17: changed)
+**Proper anime style**, like a hand-drawn anime character designer's model sheet. NOT the game's sepia
+engraving, and nothing that looks like generic AI art: no airbrushed glossy rendering, no painterly mush,
+no over-detailed noise, no extra fingers, no melted chain links, no random text. Clean confident line art,
+cel shading (one or two shadow tones), flat readable colours, consistent proportions between views.
+
+These drawings are also the **reference for a 3D model later**, so they must work as a model sheet:
+- Orthographic turnaround (front, side, back, three-quarter), same scale, aligned on horizontal guide
+  lines (top of head, eyes, chin, shoulders, waist, knees, feet). Neutral **A-pose**, no perspective.
+- Plain light background, no scene, no cropped limbs.
+- Separate close-ups: head front + side (hair volume, horn shape and where the horns grow out of the
+  head), hands, shoes, the hair pin, one chain link and its cuffs (wrist, waist, neck, chest).
+- A colour palette strip with hex codes for skin, eyes, every hair stage, dress, chains, horns.
+Chained = cold, grey, low saturation; freed = warm, rosy. Colour lives mostly in the hair and eyes.
 
 ## Deliver (all under `public/assets/character/demon-girl/` + a preview page)
-1. **Turnaround sheet**, chained version: front, three-quarter, side, back; full body; on parchment.
+1. **Model sheet / turnaround** (most important): freed version AND chained version, front, three-quarter,
+   side, back, A-pose, with guide lines, plus the close-ups and colour strip above.
 2. **Two key looks**, full body, 1024×1536 PNG:
    - `chained.png`: seated behind the table, all four chains, gloomy, ash-grey hair, head slightly bowed.
    - `freed.png`: standing, no chains, bright pink hair, warm smile.
@@ -49,7 +59,7 @@ Colour lives mostly in the hair and eyes. Chained = cold, grey, low saturation; 
 6. **Layered version for animation later**: for `chained` and `freed`, also export separate transparent PNG
    layers (back hair, body, face, eyes open/closed, mouth shapes, front hair, horns, each chain) so we can
    animate blinking, breathing and chains breaking in canvas without redrawing.
-7. A preview page `public/character-preview.html` that shows everything above on parchment, with buttons to
+7. A preview page `public/character-preview.html` that shows everything above, with buttons to
    step through stages 0→4 (no script errors on desktop 1280×720 and phone 852×393). Bilingual labels:
    `tr`-style text not needed here; just write each label as "Tiếng Việt / English".
 8. One `provenance.yaml` entry per file (tool, prompt, date, `ships: false` because this is a trial).
