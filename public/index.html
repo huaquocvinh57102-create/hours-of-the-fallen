@@ -28,6 +28,13 @@
   #turn { display: none; position: fixed; inset: 0; background: #0d0806; color: #f0d9a8; font: 22px "EB Garamond", serif; text-align: center; align-items: center; justify-content: center; flex-direction: column; gap: 18px; z-index: 5; }
   #turn svg { width: 90px; height: 90px; }
   @media (orientation: portrait) and (pointer: coarse) { #turn { display: flex; } }
+  .invite {
+    position: fixed; z-index: 4; box-sizing: border-box; border: 2px solid #80522b; border-radius: 3px;
+    padding: 0 10px; background: #fff3d5; box-shadow: inset 0 2px 6px #52270b40;
+    color: #2d1810; caret-color: #852615; font-family: "EB Garamond", serif;
+  }
+  .invite::placeholder { color: #805938; text-transform: none; font-style: italic; }
+  .invite:focus { z-index: 5; outline: 2px solid #a4381f; outline-offset: 1px; }
 </style>
 </head>
 <body>
@@ -161,7 +168,15 @@ const down = new Set(), hit = new Set();
 const pressed = code => hit.has(code);
 addEventListener('keydown', e => {
   startAudio();
-  if (e.target && e.target.tagName === 'INPUT') { if (e.code === 'Enter') hit.add('Enter'); if (e.code === 'Escape') hit.add('Escape'); return; }
+  if (e.target && e.target.tagName === 'INPUT') {
+    if (e.isComposing) return;
+    if (e.key === 'Enter' || e.code === 'Enter') {
+      if (PHONE && e.target === domInputs.name) e.target.blur();
+      else hit.add('Enter');
+    }
+    if (e.key === 'Escape' || e.code === 'Escape') hit.add('Escape');
+    return;
+  }
   if (!e.repeat) { down.add(e.code); hit.add(e.code); }
   if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Enter') e.preventDefault();
 });
@@ -178,6 +193,7 @@ let downP = null, heldOpened = false;
 canvas.addEventListener('pointermove', e => { const p = toLogical(e); mouse.x = p.x; mouse.y = p.y; if (downP && Math.hypot(p.x - downP.x, p.y - downP.y) > 14) downAt = 0; });
 // checked every step: a still finger held 0.45 s opens the viewer at once
 function checkHold() {
+  if (settings.open || scene === 'online') return;
   if (!mouse.down || !downAt || !downP || performance.now() - downAt < 450) return;
   mouse.views.push(downP); downAt = 0; heldOpened = true;
   if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) {}
@@ -212,7 +228,7 @@ try { NET.name = localStorage.getItem('hotf.name') || ''; NET.token = sessionSto
 async function netConnect(then) {
   NET.pendingAction = then || NET.pendingAction;
   if (NET.ws && NET.ws.readyState === 1) { netAfterWelcome(); return; }
-  if (NET.connecting) return;
+  if (NET.connecting) { NET.screen = 'connecting'; return; }
   const base = serverBase();
   if (!base) { NET.screen = 'error'; NET.err = tr('Chỉ chơi trực tuyến được khi mở game từ link máy chủ (không phải file tải về).', "Online play works only when the game is opened from the server link (not a downloaded file)."); return; }
   NET.connecting = true; NET.screen = 'connecting'; NET.wakeT = 0;
@@ -220,6 +236,7 @@ async function netConnect(then) {
   for (;;) {
     let ok = false, hard = false;
     try { const r = await fetch(base + '/healthz', { cache: 'no-store' }); const tx = await r.text(); ok = r.ok && tx.trim() === 'hotf-ok'; hard = r.status === 404; } catch (e) {}
+    if (!NET.pendingAction) { NET.connecting = false; return; }
     if (ok) break;
     if (hard || performance.now() - t0 > 100000) { NET.connecting = false; NET.screen = 'error'; NET.err = hard ? tr('Trang này không có máy chủ trực tuyến. Hãy mở game từ link máy chủ.', "This page has no online server. Open the game from the server link.") : tr('Không đánh thức được máy chủ. Thử lại sau ít phút.', "Could not wake the server. Try again in a few minutes."); return; }
     await new Promise(r => setTimeout(r, 2500));
@@ -327,51 +344,95 @@ function netTick(dt) {
 }
 // What only online play draws on the table: the clock, the other player's state, emotes.
 function drawNetHud() {
-  const S = state, G = S.G; if (!NET.on) return;
-  const opLine = NET.opAwayUntil > performance.now() ? tr(`${NET.opName} mất kết nối, chờ ${Math.ceil((NET.opAwayUntil - performance.now()) / 1000)} giây…`, `${NET.opName} disconnected, waiting ${Math.ceil((NET.opAwayUntil - performance.now()) / 1000)} s…`)
-    : G.phase === 'plan' ? (NET.opReady ? tr(`${NET.opName} đã sẵn sàng`, `${NET.opName} is ready`) : tr(`${NET.opName} đang xếp bài${NET.opDraft.n ? ` (${NET.opDraft.n} quỷ)` : ''}…`, `${NET.opName} is laying cards${NET.opDraft.n ? ` (${NET.opDraft.n} demon${NET.opDraft.n > 1 ? 's' : ''})` : ''}…`)) : NET.opName;
-  text(opLine, MID, 81, 14, NET.opAwayUntil > performance.now() ? '#ff9a7a' : NET.opReady && G.phase === 'plan' ? '#9fe08a' : '#d9c08a', 'center', 'italic');
-  if (G.phase === 'plan' && NET.deadlineAt) { // a bar under the button that runs out
-    const left = Math.max(0, (NET.deadlineAt - performance.now()) / 1000), k = Math.min(1, left / (NET.turnSecs || 90));
-    ctx.fillStyle = 'rgba(20,10,6,0.8)'; rrect(980, 662, 272, 10, 5); ctx.fill();
-    ctx.fillStyle = left < 15 ? '#e04a2a' : '#c9a24a'; rrect(980, 662, 272 * k, 10, 5); ctx.fill();
-    text(tr(`${Math.ceil(left)} giây`, `${Math.ceil(left)} s`), 1116, 684, 14, left < 15 ? '#ff9a7a' : '#bfa880', 'center', 'bold');
+  const now = performance.now(), away = Math.ceil((NET.opAwayUntil - now) / 1000);
+  const n = NET.opDraft.n, name = NET.opName;
+  const plan = state.G.phase === 'plan';
+  const status = away > 0 ? tr(`${name} mất kết nối · còn ${away} giây`, `${name} disconnected · ${away}s left`)
+    : !plan ? name : NET.opReady ? tr(`${name} đã sẵn sàng`, `${name} is ready`)
+    : n ? tr(`${name} đã đặt ${n} quỷ`, `${name} laid ${n} demon${n === 1 ? '' : 's'}`)
+    : tr(`${name} đang xếp bài`, `${name} is choosing cards`);
+  // The divider leaves both hands and the three possible card slots clear.
+  if (plan) {
+    const color = away > 0 ? '#842416' : NET.opReady ? '#284621' : ink;
+    ctx.fillStyle = metalBand(256, 38); ctx.fillRect(MID - 242, 256, 484, 38);
+    ctx.fillStyle = '#f2dbad'; ctx.fillRect(MID - 240, 259, 480, 32);
+    corners(MID - 243, 255, 486, 40, .49);
+    text(status, MID, 276, fitSize(status, 450, PHONE ? 25 : 22, 'bold'), color, 'center', 'bold');
+  } else text(status, MID, 81, fitSize(status, 530, 18), ivory);
+  if (plan && NET.deadlineAt) {
+    const left = Math.max(0, (NET.deadlineAt - now) / 1000), k = Math.min(1, left / (NET.turnSecs || 90));
+    const time = Math.ceil(left), urgent = left < 15;
+    ctx.fillStyle = '#200f08'; ctx.fillRect(980, 667, 272, 11);
+    ctx.strokeStyle = gilt; ctx.lineWidth = 1; ctx.strokeRect(980, 667, 272, 11);
+    ctx.fillStyle = urgent ? '#e85131' : metalBand(669, 7); ctx.fillRect(982, 669, 268 * k, 7);
+    text(tr(`${time} giây`, `${time} s`), 1116, 697, 23, urgent ? '#ff9975' : ivory, 'center', 'bold');
   }
-  // emotes: a button, its panel, and the bubbles
-  button('emote', tr('Biểu cảm', "Emotes"), 980, 498, 272, 34, () => { NET.emoteOpen = !NET.emoteOpen; }, { size: 15, active: NET.emoteOpen });
-  if (NET.emoteOpen) {
-    ctx.fillStyle = 'rgba(24,13,8,0.96)'; rrect(980, 300, 272, 192, 10); ctx.fill(); ctx.strokeStyle = '#c9a24a'; ctx.lineWidth = 1.5; rrect(980, 300, 272, 192, 10); ctx.stroke();
-    EMOTES.forEach((e, i) => button('em' + i, e, 990 + (i % 2) * 130, 310 + Math.floor(i / 2) * 45, 122, 38, () => { netSend({ t: 'emote', i }); NET.emoteOpen = false; }, { size: 15 }));
+  if (plan) {
+    plaque('emote', tr('Biểu cảm', "Emotes"), 16, 432, 242, 60, () => { NET.emoteOpen = true; }, { size: 24 });
+    for (const b of NET.bubbles) {
+      const y = b.who === 'me' ? 394 : 152;
+      ctx.save(); ctx.globalAlpha = Math.min(1, b.t * 2);
+      ctx.fillStyle = '#f5dfb4'; rrect(768, y - 24, 202, 48, 8); ctx.fill();
+      corners(768, y - 24, 202, 48, .5, '#a96b31');
+      text(b.txt, 869, y, fitSize(b.txt, 175, 24, 'bold'), b.who === 'me' ? ink : '#842416', 'center', 'bold');
+      ctx.restore();
+    }
   }
-  for (const b of NET.bubbles) {
-    const x = 150, y = b.who === 'me' ? 612 : 104, a = Math.min(1, b.t * 2); ctx.save(); ctx.globalAlpha = a;
-    font(18, 'bold'); const w = ctx.measureText(b.txt).width + 30;
-    ctx.fillStyle = b.who === 'me' ? 'rgba(240,226,190,0.97)' : 'rgba(250,215,200,0.97)'; rrect(x - w / 2, y - 18, w, 36, 14); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(x - 8, b.who === 'me' ? y + 18 : y - 18); ctx.lineTo(x, b.who === 'me' ? y + 30 : y - 30); ctx.lineTo(x + 8, b.who === 'me' ? y + 18 : y - 18); ctx.fill();
-    text(b.txt, x, y, 18, '#2b1a0e', 'center', 'bold'); ctx.restore();
+}
+function closeEmotes() { NET.emoteOpen = false; }
+function drawNetOverlay() {
+  ui.buttons = []; ui.cards = [];
+  ctx.fillStyle = '#100804bc'; ctx.fillRect(0, 0, W, H);
+  if (NET.lost) {
+    folio(298, 184, 684, 352);
+    text(tr('Đang kết nối lại', "Reconnecting"), 640, 260, 42, ink, 'center', 'bold');
+    flourish(640, 303, 198, '#95612c');
+    text(tr('Máy chủ giữ chỗ cho bạn trong 2 phút.', "Your seat is reserved for 2 minutes."), 640, 353, 28, ink);
+    plaque('back', tr('Về màn hình chính (Esc)', "Main menu (Esc)"), 430, 406, 420, 76, leaveDisconnected, { size: 26 });
+  } else {
+    folio(305, 52, 670, 616);
+    text(tr('Biểu cảm', "Emotes"), 640, 122, 40, ink, 'center', 'bold');
+    flourish(640, 162, 203, '#95612c');
+    EMOTES.forEach((e, i) => plaque('em' + i, e, 365 + (i % 2) * 286, 192 + Math.floor(i / 2) * 86, 264, 72, () => {
+      netSend({ t: 'emote', i });
+      if (netDemo) NET.bubbles.push({ who: 'me', txt: e, t: 3.2 });
+      closeEmotes();
+    }, { size: 26 }));
+    plaque('cancel', tr('Đóng (Esc)', "Close (Esc)"), 507, 548, 266, 74, closeEmotes, { size: 26, active: true });
   }
-  if (NET.lost) { // the socket fell: try to take the seat back
-    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H);
-    text(tr('Mất kết nối, đang nối lại…', "Connection lost, reconnecting…"), W / 2, H / 2 - 10, 30, '#f0d9a8', 'center', 'bold');
-    text(tr('Ván đấu được giữ trong 2 phút.', "The match is held for 2 minutes."), W / 2, H / 2 + 28, 17, '#c9a87a', 'center', 'italic');
-  }
+}
+function leaveDisconnected() {
+  NET.lost = false;
+  endToTitle();
 }
 
 // ---- The online room: a name, then find a match, open a room or join one ----------------------
 const domInputs = {};
-let DOMZ = null; // a phone panel drawn larger moves its text boxes with it
-function domInput(key, x, y, w, h, o = {}) { // a real text box laid over the canvas, where the canvas says
-  if (DOMZ) { x = DOMZ.ax + (x - DOMZ.ax) * DOMZ.z; y = DOMZ.ay + (y - DOMZ.ay) * DOMZ.z; w *= DOMZ.z; h *= DOMZ.z; }
+function domInput(key, x, y, w, h, o) {
   let el = domInputs[key];
   if (!el) {
-    el = document.createElement('input'); el.type = 'text'; el.maxLength = o.max || 20; el.placeholder = o.placeholder || ''; el.value = o.value || '';
+    el = document.createElement('input');
+    el.className = 'invite'; el.type = 'text'; el.maxLength = o.max; el.placeholder = o.placeholder || ''; el.value = o.value || '';
+    el.setAttribute('aria-label', o.label);
     el.autocomplete = 'off'; el.spellcheck = false;
-    Object.assign(el.style, { position: 'fixed', zIndex: 4, background: 'rgba(14,12,15,0.92)', color: '#e6dcc8', border: '1px solid rgba(230,220,200,0.35)', borderRadius: '0', padding: '0 12px', caretColor: '#c0574d', boxSizing: 'border-box', fontFamily: '"EB Garamond", serif', outline: 'none', textAlign: o.center ? 'center' : 'left', letterSpacing: o.spaced ? '0.2em' : 'normal', textTransform: o.upper ? 'uppercase' : 'none' });
-    if (!document.getElementById('hotf-input-style')) { const st = document.createElement('style'); st.id = 'hotf-input-style'; st.textContent = 'input::placeholder{color:rgba(230,220,200,0.3)} input:focus{border-color:rgba(192,87,77,0.9)!important}'; document.head.appendChild(st); }
-    document.body.appendChild(el); domInputs[key] = el; if (o.focus) setTimeout(() => el.focus(), 30);
+    el.enterKeyHint = o.upper ? 'go' : 'done';
+    if (o.center) el.style.textAlign = 'center';
+    if (o.upper) { el.autocapitalize = 'characters'; el.style.textTransform = 'uppercase'; }
+    document.body.appendChild(el); domInputs[key] = el;
+    if (o.focus) el.focus();
   }
   const b = canvas.getBoundingClientRect(), k = b.width / W;
-  Object.assign(el.style, { left: (b.left + x * k) + 'px', top: (b.top + y * k) + 'px', width: (w * k) + 'px', height: (h * k) + 'px', fontSize: Math.round(h * k * 0.5) + 'px' });
+  let top = b.top + y * k, left = b.left + x * k, width = w * k, height = h * k;
+  // Mobile Safari can pan the visual viewport. Android may resize the whole canvas.
+  // Keep the editing field inside the visible area and above the keyboard in either case.
+  if (PHONE && document.activeElement === el && key !== 'link') {
+    const v = window.visualViewport, offset = v ? v.offsetTop : 0;
+    height = Math.max(height, 38); width = Math.max(width, o.upper ? 118 : 216);
+    top = Math.max(offset + 4, Math.min(top, offset + (v ? v.height : innerHeight) - height - 6));
+    left = Math.max(4, Math.min(left, innerWidth - width - 4));
+  }
+  const size = Math.max(16, Math.round(Math.min(key === 'link' ? 19 : 28, height * .46)));
+  Object.assign(el.style, { left: left + 'px', top: top + 'px', width: width + 'px', height: height + 'px', fontSize: size + 'px' });
   el._seen = true;
   return el;
 }
@@ -392,69 +453,152 @@ function enterOnline() {
 }
 function onlineAct(action) {
   const nameEl = domInputs.name; if (nameEl) NET.name = nameEl.value.trim().slice(0, 20);
-  try { localStorage.setItem('hotf.name', NET.name); } catch (e) {}
+  if (!netDemo) try { localStorage.setItem('hotf.name', NET.name); } catch (e) {}
   if (action === 'join') { const c = domInputs.code ? domInputs.code.value : NET.joinCode; NET.joinCode = String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (NET.joinCode.length < 4) { NET.err = tr('Nhập mã phòng 6 ký tự.', "Enter the 6-character room code."); return; } }
-  NET.err = ''; netConnect(action);
+  NET.err = '';
+  if (netDemo) return showNetDemo(action === 'quick' ? 'queue' : action === 'create' ? 'room' : 'wait');
+  netConnect(action);
 }
-function drawOnlineScreen() {
-  const t = state.t, X = 110, w = 440, sc = NET.screen;
-  ui.buttons = []; ui.cards = [];
-  drawMenuBackdrop(t, 905, 352, 255);
-  if (sc === 'menu' || sc === 'error') drawShowcard(t, 905, 340, 210);
-  else if (!oldFx) waitingSeal(t);
-  else { // a ring of chalk turning while we wait
-    ctx.save(); ctx.translate(905, 352); ctx.strokeStyle = 'rgba(230,220,200,0.55)'; ctx.lineWidth = 2;
-    for (let i = 0; i < 3; i++) { const r = 70 + i * 26, a0 = t * (1.4 - i * 0.35) * (i % 2 ? -1 : 1); ctx.globalAlpha = 0.8 - i * 0.2; ctx.beginPath(); ctx.arc(0, 0, r, a0, a0 + Math.PI * (1.1 - i * 0.2)); ctx.stroke(); }
-    ctx.globalAlpha = 0.75 + 0.2 * Math.sin(t * 2); ctx.lineWidth = 1.5; ctx.strokeStyle = BONE; ctx.beginPath(); ctx.arc(0, 0, 40, 0, Math.PI * 2); ctx.stroke();
-    ctx.rotate(-t * 0.3); for (const o of [-Math.PI / 2, Math.PI / 2]) { ctx.beginPath(); for (let i = 0; i < 4; i++) { const a = o + i * 2 * Math.PI / 3; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 34, Math.sin(a) * 34); } ctx.stroke(); }
-    ctx.restore();
+// A gilt leather cover, layered page edges and a rubbed copper rule.
+function folio(x, y, w, h) {
+  ctx.save();
+  ctx.shadowColor = '#090401'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
+  ctx.fillStyle = '#411911'; rrect(x, y, w, h, 10); ctx.fill();
+  ctx.shadowBlur = ctx.shadowOffsetY = 0; ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = metalBand(y, h); ctx.lineWidth = 2; ctx.stroke();
+  const paper = ctx.createRadialGradient(x + w * .45, y + h * .4, 0, x + w / 2, y + h / 2, Math.hypot(w,h) / 2);
+  paper.addColorStop(0, '#fff2ce'); paper.addColorStop(.7, '#ead3a4'); paper.addColorStop(1, '#b88049');
+  for (const [d, c] of [[7, '#a06c3c'], [10, '#e0b878'], [13, paper]]) {
+    ctx.fillStyle = c; ctx.strokeStyle = '#512d17'; ctx.lineWidth = 1;
+    rrect(x + d, y + d, w - 2*d, h - 2*d, 4); ctx.fill(); ctx.stroke();
   }
-  // on a phone the whole left column is drawn larger, its buttons and text boxes moved to match
-  const OZ = PHONE ? 1.3 : 1, OAX = 90, OAY = 487, ob0 = ui.buttons.length;
-  if (OZ > 1) { ctx.save(); ctx.translate(OAX, OAY); ctx.scale(OZ, OZ); ctx.translate(-OAX, -OAY); DOMZ = { z: OZ, ax: OAX, ay: OAY }; }
-  spaced(tr('TRỰC TUYẾN  ·  1 ĐẤU 1', "ONLINE  ·  ONE ON ONE"), X, 128, 15, '#e0766a', 0.35);
-  if (sc === 'menu') {
-    text(tr('Chơi trực tuyến', "Play online"), X - 3, 186, 56, BONE, 'left');
-    ctx.fillStyle = BLOOD; ctx.fillRect(X, 228, 56, 2);
-    spaced(tr('TÊN CỦA BẠN', "YOUR NAME"), X, 262, 14, BONE_DIM, 0.3);
-    domInput('name', X, 276, w, 44, { placeholder: tr('Người gọi', "Summoner"), value: NET.name, max: 20, focus: !NET.name });
-    quietBtn('quick', tr('Tìm trận nhanh', "Quick match"), X, 340, w, 52, () => onlineAct('quick'), { primary: true, size: 21 });
-    quietBtn('create', tr('Tạo phòng mời bạn', "Create a room for a friend"), X, 404, w, 46, () => onlineAct('create'), { size: 19 });
-    spaced(tr('CÓ MÃ PHÒNG?', "HAVE A ROOM CODE?"), X, 486, 14, BONE_DIM, 0.3);
-    domInput('code', X, 500, 230, 44, { placeholder: 'ABC123', value: NET.joinCode, max: 6, center: true, spaced: true, upper: true });
-    quietBtn('join', tr('Vào phòng', "Join room"), X + 242, 500, w - 242, 44, () => onlineAct('join'), { size: 18 });
-    if (NET.err) text(NET.err, X, 566, 16, '#e0897e', 'left', 'italic');
-    quietBtn('back', tr('‹  Quay lại (Esc)', "‹  Back (Esc)"), X, 600, 180, 38, () => { scene = 'title'; }, { size: 16 });
-    quietBtn('learn', tr('Chưa biết chơi? Học chơi', "New here? Learn to play"), X + 192, 600, 248, 38, () => { startTutorial(); scene = 'play'; }, { size: 16 });
-  } else {
-    const msg = { connecting: [tr('Đang kết nối…', "Connecting…"), tr('Máy chủ miễn phí ngủ khi vắng người; lần đầu có thể mất khoảng 1 phút để thức dậy.', "The free server sleeps when nobody is around; the first visit may take about a minute to wake it.")],
-      queue: [tr('Đang tìm đối thủ…', "Looking for an opponent…"), tr('Khi có người cũng bấm Tìm trận nhanh, trận đấu sẽ bắt đầu.', "The match starts as soon as someone else presses Quick match.")],
-      wait: [tr('Đang vào phòng…', "Joining the room…"), ''], room: [tr('Phòng đã mở', "Room open"), tr('Gửi mã hoặc link cho bạn. Trận bắt đầu khi bạn ấy vào.', "Send the code or the link to a friend. The match starts when they join.")],
-      error: [NET.errTitle || tr('Không vào được', "Could not join"), NET.err] }[sc] || ['', ''];
-    text(msg[0], X - 3, 186, 50, sc === 'error' ? '#e0897e' : BONE, 'left');
-    ctx.fillStyle = BLOOD; ctx.fillRect(X, 228, 56, 2);
-    wrapText(msg[1], X, 266, w, 20, BONE_DIM, 28, 'left', 'italic');
-    let by = 380;
-    if (sc === 'room') {
-      spaced(tr('MÃ PHÒNG', "ROOM CODE"), X, 340, 14, BONE_DIM, 0.3);
-      spaced(NET.code, X - 2, 392, 64, BONE, 0.22, 'left', 'bold');
-      const link = `${serverBase()}/?room=${NET.code}`;
-      // the link sits in a real text box, so it can always be selected by hand (a long press on a phone)
-      const linkEl = domInput('link', X, 422, w, 38, { max: 300, value: link });
-      if (!linkEl._ro) { linkEl._ro = true; linkEl.readOnly = true; linkEl.addEventListener('focus', () => linkEl.select()); linkEl.addEventListener('click', () => linkEl.select()); }
-      if (linkEl.value !== link) linkEl.value = link;
-      quietBtn('copy', NET.copied ? tr('Đã sao chép link ✓', "Link copied ✓") : NET.copyFail ? tr('Hãy chọn link ở ô trên rồi sao chép', "Select the link above and copy it") : tr('Sao chép link mời', "Copy invite link"), X, 474, w, 50, () => copyInvite(link), { primary: !NET.copied, size: 19 });
-      by = 540;
-    } else if (sc !== 'error') {
-      if (!NET.waitT0 || NET.waitScreen !== sc) { NET.waitT0 = t; NET.waitScreen = sc; }
-      const e = Math.floor(t - NET.waitT0); spaced(`${Math.floor(e / 60)}:${String(e % 60).padStart(2, '0')}`, X, 350, 30, BONE_DIM, 0.12);
-    }
-    quietBtn('cancel', sc === 'error' ? tr('‹  Quay lại', "‹  Back") : tr('Hủy (Esc)', "Cancel (Esc)"), X, by, 180, 42, () => { netSend({ t: 'cancel' }); NET.screen = 'menu'; NET.copied = false; NET.copyFail = false; NET.errTitle = ''; }, { size: 17 });
-  }
-  if (OZ > 1) { ctx.restore(); DOMZ = null; for (let i = ob0; i < ui.buttons.length; i++) { const b = ui.buttons[i]; b.x = OAX + (b.x - OAX) * OZ; b.y = OAY + (b.y - OAY) * OZ; b.w *= OZ; b.h *= OZ; } }
-  drawSpeaker(1252, 28, muted);
+  ctx.strokeStyle = '#906035'; ctx.strokeRect(x + 22, y + 22, w - 44, h - 44);
+  corners(x + 5, y + 5, w - 10, h - 10, 1.28, '#dcab61');
+  ctx.restore();
 }
 
+// The online page faces a moving brass plate. Each mark identifies a different wait.
+function onlinePlate(sc, t) {
+  if (sc === 'menu') return drawShowcard(t, 905, 340, 210);
+  if (sc === 'queue') return waitingSeal(t);
+  atPlate(905, 352, 0, 1, () => {
+    const red = sc === 'error';
+    sunburst(171, red ? '#c35b39' : gilt, -t * .065);
+    oval(0, 0, 116, 116, ink, 4, red ? '#571a15' : '#38180f');
+    dial(119, t * .12);
+    if (red) {
+      drawSolomonSeal(0, 0, 76, 'rest', t, 0);
+      const crack = 'M-24 -94 L16 -20 -12 11 32 93';
+      etch(crack, null, ink, 16); etch(crack, null, '#e87549', 5);
+    } else if (sc === 'connecting') {
+      // The sand falls continuously, then the glass turns over.
+      const p = (t % 5) / 5, k = Math.min(1, p / .86);
+      ctx.rotate(Math.PI * (p - .86 * k) / .14);
+      for (const d of [-1, 1]) {
+        ctx.save(); ctx.scale(d, d);
+        hatch(etch('M-56 -75 H56 V-64 H-56Z M-53 -64 H-43 V64 H-53Z', metalBand(-75, 139)));
+        etch('M-38 -63 H38 Q38 -22 3 0 H-3 Q-38 -22 -38 -63Z', '#f5ca842b', ivory, 3);
+        etch('M-29 -55 Q-28 -33 -13 -20', null, gilt, 2);
+        ctx.restore();
+      }
+      atPlate(0, 0, 0, Math.sqrt(1-k), () => etch('M-30 -43 H30 Q22 -16 0 0 Q-22 -16 -30 -43Z', gilt, null));
+      atPlate(0, 59, 0, Math.sqrt(k), () => etch('M-32 0 Q-20 -11 0 -23 Q20 -11 32 0Z', gilt, null));
+      if (k < 1) for (let j = 0; j < 6; j++) oval(0, (j*10 + t*80) % 60, 1.5, 2, null, 0, ivory);
+    } else {
+      // An invitation, open while joining and sealed once the host has a code.
+      const open = sc === 'wait';
+      ctx.translate(0, (open ? 14 : 0) + Math.sin(t * 1.6) * 4);
+      if (open) hatch(etch('M-77 -40 L0 -95 77 -40V24H-77Z', '#bf8243'));
+      hatch(etch('M-77 -40 H77 V49 H-77Z', metalBand(-40, 90), ink, 3));
+      etch('M-77 49 L0 -7 77 49', '#e5b770', ink, 3);
+      etch('M-77 -40 L0 15 77 -40Z', ivory, ink, 3);
+      oval(0, 12, 22, 22, ink, 3, '#8b2116');
+      atPlate(0, 12, 0, .34, () => etch(elementMarks.light, gilt, null));
+    }
+  });
+}
+// Preview data stays in this tab. No connection, name storage or automatic queueing.
+const netDemo = ['menu', 'connecting', 'queue', 'wait', 'room', 'error', 'hud'].includes(params.get('netdemo'));
+function showNetDemo(sc) {
+  scene = 'online'; NET.screen = sc === 'hud' ? 'menu' : sc;
+  NET.code = 'K7Q3AX';
+  if (sc === 'menu') NET.joinCode = params.get('room') || '';
+  NET.err = sc === 'error' ? tr('Không tìm thấy phòng này, hoặc chủ phòng đã rời đi.', "Room not found, or its host has left.") : '';
+  if (sc === 'hud') {
+    scene = 'play'; state.G.diff = -1;
+    NET.on = true; NET.opName = tr('Bảo Ngọc', "Rowan"); NET.opDraft.n = 1;
+    NET.turnSecs = 90; NET.deadlineAt = performance.now() + 64000;
+    syncOpDraft();
+  }
+}
+function onlineBack() {
+  if (NET.screen === 'menu') { scene = 'title'; return; }
+  NET.pendingAction = null;
+  netSend({ t: 'cancel' });
+  NET.screen = 'menu'; NET.err = NET.errTitle = '';
+  NET.copied = NET.copyFail = false;
+}
+function drawOnlineScreen() {
+  if (NET.waitScreen !== NET.screen || state.t < NET.waitT0) { NET.waitScreen = NET.screen; NET.waitT0 = state.t; }
+  const t = state.t, sc = NET.screen, cx = 332, x = cx - 230, w = 460;
+  ui.buttons = []; ui.cards = [];
+  drawMenuBackdrop(t, 905, 352, 255);
+  onlinePlate(sc, t);
+  folio(48, 32, 568, 656);
+  spaced(tr('TRỰC TUYẾN  ·  1 ĐẤU 1', "ONLINE  ·  ONE ON ONE"), cx, 84, PHONE ? 21 : 18, '#822c1c', .2, 'center', 'bold');
+  const [title, note] = {
+    menu: [tr('Chơi trực tuyến', "Play online")],
+    connecting: [tr('Đang kết nối', "Connecting"), tr('Máy chủ tạm nghỉ khi vắng người. Có thể mất đến một phút để khởi động lại.', "The server sleeps when idle. It can take up to a minute to wake up.")],
+    queue: [tr('Đang tìm đối thủ', "Finding an opponent"), tr('Trận đấu sẽ bắt đầu ngay khi có người khác chọn Tìm trận nhanh.', "Your match will start as soon as another player chooses Quick match.")],
+    wait: [tr('Đang vào phòng', "Joining the room"), tr('Đang chờ máy chủ xác nhận phòng đấu.', "Waiting for the server to confirm the room.")],
+    room: [tr('Phòng đã mở', "Room open"), tr('Gửi mã hoặc đường dẫn cho bạn. Trận đấu bắt đầu khi bạn ấy vào phòng.', "Share the code or link with a friend. The match starts when they join.")],
+    error: [NET.errTitle || tr('Không vào được', "Unable to join"), NET.err]
+  }[sc];
+  text(title, cx, 134, fitSize(title, w, 45, 'bold'), sc === 'error' ? '#8c231a' : ink, 'center', 'bold');
+  flourish(cx, 176, 194, '#95612c');
+  if (sc === 'menu') {
+    const name = tr('Tên của bạn', "Your name"), code = tr('Mã phòng', "Room code");
+    text(name, x, 206, 25, ink, 'left', 'bold');
+    domInput('name', x, 226, w, 64, { label: name, placeholder: tr('Người gọi', "Summoner"), value: NET.name, max: 20, focus: !PHONE && !NET.name });
+    plaque('quick', tr('Tìm trận nhanh', "Quick match"), x, 306, w, 68, () => onlineAct('quick'), { active: true, size: 29 });
+    plaque('create', tr('Tạo phòng mời bạn', "Create a private room"), x, 388, w, 64, () => onlineAct('create'), { size: 26 });
+    text(NET.err || code, x, 482, 25, NET.err ? '#942115' : ink, 'left', 'bold');
+    domInput('code', x, 502, 224, 65, { label: code, placeholder: tr('Mã 6 ký tự', "6 characters"), value: NET.joinCode, max: 6, center: true, upper: true });
+    plaque('join', tr('Vào phòng', "Join room"), x + 242, 502, 218, 65, () => onlineAct('join'), { size: 25 });
+    plaque('back', tr('Quay lại (Esc)', "Back (Esc)"), x, 586, 220, 62, onlineBack, { size: 23 });
+    plaque('learn', tr('Học chơi', "Learn to play"), x + 240, 586, 220, 62, () => { startTutorial(); scene = 'play'; }, { size: 23 });
+  } else {
+    const room = sc === 'room', error = sc === 'error';
+    const size = PHONE ? 28 : 25, lines = wrapLines(note, w, size);
+    const cy = room ? 252 : error ? 324 : 276;
+    lines.forEach((line, i) => text(line, cx, cy + (i - (lines.length - 1) / 2) * 34, size, ink));
+    if (room) {
+      spaced(tr('MÃ PHÒNG', "ROOM CODE"), cx, 338, 21, '#702719', .22, 'center', 'bold');
+      spaced(NET.code, cx, 394, 63, '#702719', .2, 'center', 'bold');
+      const link = netDemo ? `${location.href.split('?')[0]}?netdemo=menu&room=${NET.code}` : `${serverBase()}/?room=${NET.code}`;
+      const el = domInput('link', x, 438, w, 58, { label: tr('Đường dẫn mời', "Invite link"), max: 300, value: link });
+      if (!el.readOnly) {
+        el.readOnly = true;
+        el.addEventListener('focus', () => el.select());
+        el.addEventListener('click', () => el.select());
+      }
+      if (el.value !== link) el.value = link;
+      const copy = NET.copied ? tr('Đã sao chép', "Link copied") : NET.copyFail ? tr('Chọn đường dẫn để sao chép', "Select the link to copy it") : tr('Sao chép lời mời', "Copy invite link");
+      plaque('copy', copy, x, 508, w, 66, () => copyInvite(link), { active: !NET.copied, size: 25 });
+    } else if (!error) {
+      const elapsed = Math.max(0, Math.floor(t - NET.waitT0));
+      const time = Math.floor(elapsed / 60) + ':' + String(elapsed % 60).padStart(2, '0');
+      atPlate(cx, 435, 0, 1, () => {
+        oval(0, 0, 79, 79, ink, 3, '#451a12');
+        dial(79, t * .14);
+        text(time, 0, 2, 40, ivory, 'center', 'bold');
+      });
+    } else flourish(cx, 458, 132, '#952e1b');
+    const back = error ? tr('Quay lại (Esc)', "Back (Esc)") : room ? tr('Đóng phòng (Esc)', "Close room (Esc)") : tr('Hủy (Esc)', "Cancel (Esc)");
+    plaque('cancel', back, cx - 163, room ? 586 : 550, 326, 64, onlineBack, { size: 25 });
+  }
+  drawSpeaker(1252, 28, muted);
+}
 // ---- Settings: music and effects volume, kept in this browser when it allows ---------------
 const SETTINGS_KEY = 'hours-of-the-fallen.settings';
 function loadSettings() {
@@ -3189,7 +3333,9 @@ const TALES = {
 // A plaque of dark leather in a gold frame, corners pinned with small diamonds.
 function plaque(id, label, x, y, w, h, fn, o = {}) {
   label = noKeys(label);
-  const hov = mouse.x >= x && mouse.x <= x + w && mouse.y >= y && mouse.y <= y + h, on = !!o.active;
+  const p = settings.open && PHONE ? unzoom(settings.z || 1, mouse.x, mouse.y) : mouse;
+  const hov = !o.disabled && p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h, on = !!o.active;
+  if (o.disabled) { ctx.save(); ctx.globalAlpha *= .57; }
   ctx.save();
   if (hov || on) { ctx.shadowColor = on ? '#ffb040' : '#c9a24a'; ctx.shadowBlur = on ? 26 : 16; }
   const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, on ? '#8a2a18' : hov ? '#5a3220' : '#3a1e12'); g.addColorStop(1, on ? '#4a1208' : '#1e0e08');
@@ -3201,7 +3347,8 @@ function plaque(id, label, x, y, w, h, fn, o = {}) {
   ctx.restore();
   text(label, x + w / 2, y + h / 2 + 1, o.size || 20, on ? '#fff0c8' : hov ? '#fff0c8' : '#f0dcb0', 'center', 'bold');
   if (o.sub) text(o.sub, x + w / 2, y + h - 12, 12, 'rgba(240,220,176,0.7)', 'center', 'italic');
-  ui.buttons.push({ id, x, y, w, h, fn });
+  if (o.disabled) ctx.restore();
+  else ui.buttons.push({ id, x, y, w, h, fn });
 }
 // Words in gold leaf: a gradient, a dark edge and a glow.
 function goldText(s, x, y, size, o = {}) {
@@ -3288,7 +3435,8 @@ function drawMenuBackdrop(t, cx, cy, r, ca = 0.5) {
   if (!oldFx && (gallery||scene==='title'||scene==='online') && cx===905) {
     ctx.save();ctx.globalAlpha=Math.min(1,t/1.5);
     archway(cx,cy,r,t);
-    corners(46,scene==='online'&&PHONE?12:64,1188,scene==='online'&&PHONE?657:605,1.36,'#a47746');
+    const online = scene === 'online';
+    corners(online ? 60 : 46, 64, online ? 1174 : 1188, online ? 592 : 605, 1.36, '#a47746');
     ctx.restore();
   }
 }
@@ -4080,10 +4228,14 @@ function drawBoard() {
   if (cur) drawEffectBanner(cur);
   drawLoud();
   for (const f of S.flash) text(f.txt, f.x, f.y - (1 - f.life) * 30, 22, f.c, 'center', 'bold');
+  if (scene === 'play' && G.phase === 'plan' && !S.tut) {
+    plaque('settings', tr('Cài đặt (C)', "Settings (C)"), 16, 94, 242, 60, () => { settings.open = true; }, { size: 23 });
+  }
   if (scene === 'play' && G.phase === 'plan' && !S.pick && !S.exitAsk && !S.view && !NET.lost) {
     button('rules', tr('Luật chơi', "Rules"), PHONE ? 904 : 842, PHONE ? 2 : 4, PHONE ? 148 : 116, PHONE ? 66 : 32, openRules, { size: PHONE ? 24 : 16 });
   }
-  if (PHONE) button('exit', NET.on ? tr('Đầu hàng', "Surrender") : tr('Thoát', "Exit"), 1060, 2, 166, 66, () => { S.exitAsk = true; }, { size: 25 });
+  if (NET.on && netDemo) plaque('exit', tr('Quay lại (Esc)', "Back (Esc)"), 1098, 3, 127, PHONE ? 62 : 34, endToTitle, { size: PHONE ? 23 : 16 });
+  else if (PHONE) button('exit', NET.on ? tr('Đầu hàng', "Surrender") : tr('Thoát', "Exit"), 1060, 2, 166, 66, () => { S.exitAsk = true; }, { size: 25 });
   else button('exit', NET.on ? tr('Đầu hàng', "Surrender") : tr('Thoát (Esc)', "Exit (Esc)"), 1100, 4, 124, 32, () => { S.exitAsk = true; }, { size: 16 });
   if (NET.on && (scene === 'play')) drawNetHud();
   if (CAN_FULLSCREEN && !PHONE) button('full', document.fullscreenElement ? tr('Thu nhỏ', "Exit fullscreen") : tr('Toàn màn hình', "Fullscreen"), 966, 4, 126, 32, goFullscreen, { size: 15 });
@@ -4136,13 +4288,19 @@ function drawSpiritColumn() {
     }
     else { ctx.globalAlpha = 0.25; drawSpirit('void', x + w / 2, y + h / 2, 26, 0); ctx.globalAlpha = 1; text(s === 0 && G.phase === 'plan' ? tr('Đặt lá tinh linh vào đây', "Lay a familiar card here") : tr('Chưa có tinh linh', "No familiar yet"), x + w / 2, y + h - 22, 13, 'rgba(159,208,255,0.6)', 'center', 'italic'); }
   };
-  zone(1, 40); zone(0, 296);
+  zone(1, NET.on && PHONE ? 78 : 40); zone(0, 296);
   const x = 980, w = 272;
   if (G.phase === 'plan') {
+    if (NET.on) {
+      plaque('swap', S.swapMode ? tr('Hủy đổi lá', "Cancel swap") : tr(`Đổi lá (${S.swaps})`, `Swap (${S.swaps})`), x, 520, w, 60,
+        () => { S.swapMode = !S.swapMode; }, { disabled: S.swaps <= 0 || S.waiting, active: S.swapMode, size: 23 });
+      plaque('go', S.waiting ? tr('Chờ đối thủ…', "Waiting for opponent…") : tr('Sẵn sàng (Enter)', "Ready (Enter)"),
+        x, 590, w, 66, doReveal, { size: 24, active: !S.waiting, disabled: S.waiting });
+      return;
+    }
     const ready = S.aiT >= tune.aiThinkTime;
     button('swap', S.swapMode ? tr('Hủy đổi lá', "Cancel swap") : tr(`Đổi lá (${S.swaps})`, `Swap (${S.swaps})`), x, 540, w, 44, () => { if (S.swaps > 0) S.swapMode = !S.swapMode; }, { disabled: S.swaps <= 0, active: S.swapMode });
-    if (NET.on) button('go', S.waiting ? tr('Chờ đối thủ…', "Waiting for opponent…") : tr('Sẵn sàng (Enter)', "Ready (Enter)"), x, 596, w, 60, doReveal, { size: 22, disabled: S.waiting });
-    else button('go', tr('Lật bài', "Reveal"), x, 596, w, 60, doReveal, { size: 24, disabled: !ready });
+    button('go', tr('Lật bài', "Reveal"), x, 596, w, 60, doReveal, { size: 24, disabled: !ready });
   }
 }
 // The record of the turn, over the hand: your side left, the opponent's right.
@@ -4464,8 +4622,8 @@ const scenes = {
   online: {
     update(dt) {
       state.t += dt;
-      if (pressed('Escape')) { if (NET.screen === 'menu') scene = 'title'; else { netSend({ t: 'cancel' }); NET.screen = 'menu'; NET.errTitle = ''; } return; }
-      if (pressed('Enter') && NET.screen === 'menu') { onlineAct(document.activeElement === domInputs.code && domInputs.code.value ? 'join' : 'quick'); return; }
+      if (pressed('Escape')) { onlineBack(); return; }
+      if (pressed('Enter') && NET.screen === 'menu') { onlineAct(document.activeElement === domInputs.code ? 'join' : 'quick'); return; }
       processClicks();
     },
     draw() { drawOnlineScreen(); },
@@ -4486,6 +4644,16 @@ const scenes = {
       } else if (pressed('KeyL') && !S.pick && !S.exitAsk && !S.view && !NET.lost) {
         openRules();
       }
+      if (G.phase !== 'plan' || NET.lost) { settings.open = false; closeEmotes(); }
+      if (NET.on && (NET.lost || NET.emoteOpen)) {
+        mouse.views.length = 0;
+        if (pressed('Escape')) { if (NET.lost) leaveDisconnected(); else closeEmotes(); mouse.clicks.length = 0; }
+        else processClicks();
+        return;
+      }
+      if (settings.open) { mouse.views.length = 0; updateSettings(); return; }
+      if (G.phase === 'plan' && !S.view && !S.pick && !S.tut && !S.exitAsk && !rules.open && pressed('KeyC')) { settings.open = true; return; }
+      if (netDemo && NET.on && pressed('Escape') && !S.view && !S.pick) { endToTitle(); return; }
       if (mouse.views.length) { const p = mouse.views.splice(0).pop(); if (S.view) { S.view = null; SFX.viewClose(); } else openView(p); mouse.clicks.length = 0; return; }
       if (S.exitAsk) { updateExitAsk(); return; }
       if (pressed('Escape') && !S.view && !S.pick) { S.exitAsk = true; SFX.ui(); mouse.clicks.length = 0; return; }
@@ -4538,6 +4706,8 @@ const scenes = {
       drawTutorial();
       drawViewer();
       if (state.exitAsk) drawExitAsk();
+      if (settings.open) drawSettings();
+      if (NET.on && (NET.lost || NET.emoteOpen)) drawNetOverlay();
       if (rules.open) drawRules();
     },
   },
@@ -5048,7 +5218,7 @@ const SLIDERS = [
   { key: 'musicVolume', label: tr('Nhạc nền', "Music") },
   { key: 'volume', label: tr('Hiệu ứng', "Effects") },
 ];
-const SL_X = 480, SL_W = 320, SL_Y0 = 300, SL_DY = 90;
+const SL_X = 420, SL_W = 440, SL_Y0 = 271, SL_DY = 91;
 function setSlider(i, v) {
   const k = SLIDERS[i].key, before = CONFIG[k].value;
   CONFIG[k].value = Math.round(Math.max(0, Math.min(1, v)) * 20) / 20;
@@ -5064,39 +5234,45 @@ function updateSettings() {
   if (pressed('ArrowRight')) setSlider(settings.sel, CONFIG[SLIDERS[settings.sel].key].value + 0.05);
   if (mouse.down) {
     const m = unzoom(settings.z || 1, mouse.x, mouse.y);
-    if (settings.drag === null) SLIDERS.forEach((sl, i) => { const y = SL_Y0 + i * SL_DY; if (m.x >= SL_X - 12 && m.x <= SL_X + SL_W + 12 && Math.abs(m.y - y) <= 18) { settings.drag = i; settings.sel = i; } });
+    if (settings.drag === null) SLIDERS.forEach((sl, i) => { const y = SL_Y0 + i * SL_DY; if (m.x >= SL_X - 26 && m.x <= SL_X + SL_W + 26 && Math.abs(m.y - y) <= 30) { settings.drag = i; settings.sel = i; } });
     if (settings.drag !== null) setSlider(settings.drag, (m.x - SL_X) / SL_W);
   } else settings.drag = null;
   processClicks();
 }
 function drawSettings() {
-  if (PHONE && !drawSettings.inner) { drawSettings.inner = true; try { settings.z = phoneZoom(480, 440, drawSettings); } finally { drawSettings.inner = false; } return; }
-  ctx.fillStyle = 'rgba(0,0,0,0.62)'; ctx.fillRect(0, 0, W, H);
-  const x = 400, y = 170, w = 480, h = 420;
-  ctx.fillStyle = 'rgba(30,16,10,0.97)'; rrect(x, y, w, h, 14); ctx.fill();
-  ctx.strokeStyle = '#c9a24a'; ctx.lineWidth = 2; rrect(x, y, w, h, 14); ctx.stroke();
-  text(tr('Cài đặt', "Settings"), W / 2, y + 40, 30, '#f0d9a8', 'center', 'bold');
-  ui.buttons = [];
-  SLIDERS.forEach((sl, i) => {
-    const sy = SL_Y0 + i * SL_DY, v = CONFIG[sl.key].value, on = settings.sel === i;
-    text(sl.label, SL_X, sy - 26, 18, on ? '#ffd37a' : '#e8d4a8', 'left', 'bold');
-    text(`${Math.round(v * 100)}%`, SL_X + SL_W, sy - 26, 18, on ? '#ffd37a' : '#e8d4a8', 'right', 'bold');
-    ctx.fillStyle = '#1a0c08'; rrect(SL_X, sy - 5, SL_W, 10, 5); ctx.fill();
-    const g = ctx.createLinearGradient(SL_X, 0, SL_X + SL_W, 0); g.addColorStop(0, '#7a5a2a'); g.addColorStop(1, '#e2b13c');
-    ctx.fillStyle = g; rrect(SL_X, sy - 5, Math.max(10, SL_W * v), 10, 5); ctx.fill();
-    ctx.fillStyle = '#f4e6c8'; ctx.strokeStyle = '#6a4a14'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(SL_X + SL_W * v, sy, on ? 13 : 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ui.buttons.push({ x: SL_X - 12, y: sy - 18, w: SL_W + 24, h: 36, quiet: true, fn: () => { settings.sel = i; setSlider(i, (unzoom(settings.z || 1, mouse.x, mouse.y).x - SL_X) / SL_W); } });
+  ctx.fillStyle = 'rgba(10,4,2,.76)'; ctx.fillRect(0, 0, W, H);
+  ui.buttons = []; ui.cards = [];
+  settings.z = phoneZoom(610, 520, () => {
+    folio(340, 104, 600, 512);
+    text(tr('Cài đặt', "Settings"), 640, 163, 42, ink, 'center', 'bold');
+    flourish(640, 196, 204, '#96622c');
+    SLIDERS.forEach((sl, i) => {
+      const y = SL_Y0 + i * SL_DY, v = CONFIG[sl.key].value, on = settings.sel === i;
+      const x = SL_X + SL_W * v, color = on ? '#832619' : ink;
+      text(sl.label, SL_X, y - 36, 25, color, 'left', 'bold');
+      text(Math.round(v * 100) + '%', SL_X + SL_W, y - 36, 25, color, 'right', 'bold');
+      ctx.fillStyle = '#4c2c19'; rrect(SL_X - 5, y - 6, SL_W + 10, 12, 5); ctx.fill();
+      ctx.fillStyle = metalBand(y - 4, 8); ctx.fillRect(SL_X, y - 4, x - SL_X, 8);
+      ctx.fillStyle = '#96622c';
+      for (let j = 0; j <= 20; j++) ctx.fillRect(SL_X + j * SL_W / 20 - 1, y + 8, 2, j % 5 ? 4 : 9);
+      atPlate(x, y, 0, 1, () => {
+        oval(0, 0, 18, 18, ink, 2, metalBand(-18, 36));
+        oval(0, 0, 13, 13, '#7e5021', 1, on ? '#8b2116' : '#482615');
+        etch('M0 -11 L4 -3 10 0 4 3 0 11 -4 3 -10 0 -4 -3Z', ivory, null);
+      });
+      ui.buttons.push({ id: sl.key, x: SL_X - 26, y: y - 30, w: SL_W + 52, h: 60, quiet: true,
+        fn: () => { settings.sel = i; setSlider(i, (unzoom(settings.z, mouse.x, mouse.y).x - SL_X) / SL_W); } });
+    });
+    const inMatch = scene === 'play';
+    const label = inMatch ? tr('Đổi ngôn ngữ ở màn hình chính', "Change language on the main screen") : tr('Ngôn ngữ', "Language");
+    text(label, 640, 415, inMatch ? 21 : 24, ink, 'center', inMatch ? 'italic' : 'bold');
+    [['vi', tr('Tiếng Việt', "Vietnamese")], ['en', tr('Tiếng Anh', "English")]].forEach(([l, name], i) => {
+      plaque('lang' + l, name, SL_X + i * 231, 439, 209, 56, () => { if (LANG !== l) setLang(l); },
+        { size: 23, active: LANG === l, disabled: inMatch && LANG !== l });
+    });
+    plaque('done', tr('Xong (Esc)', "Done (Esc)"), 515, 516, 250, 59, () => { settings.open = false; }, { size: 24 });
   });
-  // the language: the whole game is built in one, so switching reloads it (only outside a match)
-  const inMatch = scene === 'play' || scene === 'over' || scene === 'results';
-  text('Ngôn ngữ · Language', SL_X, 448, 18, '#e8d4a8', 'left', 'bold');
-  [['vi', 'Tiếng Việt'], ['en', 'English']].forEach(([l, label], i) => {
-    button('lang' + l, (LANG === l ? '✓ ' : '') + label, SL_X + i * 170, 466, 150, 40, () => { if (LANG !== l) setLang(l); }, { size: 16, disabled: inMatch && LANG !== l });
-  });
-  if (inMatch) text(tr('Đổi ngôn ngữ ở màn hình chính', 'Change the language on the main screen'), W / 2, 522, 14, 'rgba(232,212,168,0.6)', 'center', 'italic');
-  button('done', tr('Xong', 'Done'), W / 2 - 80, y + h - 62, 160, 46, () => { settings.open = false; }, { size: 19 });
 }
-
 // Leaving a match: asked once, since the match is not kept.
 function endAgain() { if (!NET.on) { reset(state.G.diff); scene = 'play'; return; } if (NET.rematch === 'gone' || NET.rematch === 'waiting') return; netSend({ t: 'rematch' }); NET.rematch = 'waiting'; }
 function endToTitle() { if (NET.on) netLeave(); scene = 'title'; }
@@ -5361,7 +5537,14 @@ function checkCovers() {
     }
   }
 }
-function drawFrame() { if (gallery) { ui.covers=[]; return drawSample(); } if (CHECK) ui.covers = []; scenes[scene].draw(); if (CHECK) checkCovers(); sweepInputs(); }
+function drawFrame() {
+  if (scene !== 'title' && scene !== 'play') { settings.open = false; closeEmotes(); }
+  if (gallery) { ui.covers=[]; return drawSample(); }
+  if (CHECK) ui.covers = [];
+  scenes[scene].draw();
+  if (CHECK) checkCovers();
+  sweepInputs();
+}
 function frame() { tick(); requestAnimationFrame(frame); }
 function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
 
@@ -5386,7 +5569,10 @@ if (gallery) {
     playSample(sampleIndex + (x < 240 ? -1 : x > 1040 ? 1 : 0));
   });
 }
-if (!gallery && params.get('room')) enterOnline(); // a friend's invitation link opens the online room straight away
+if (!gallery && netDemo) {
+  NET.name = tr('Minh An', "Morgan");
+  showNetDemo(params.get('netdemo'));
+} else if (!gallery && params.get('room')) enterOnline(); // a friend's invitation link opens the online room straight away
 last = clock.now();
 if (params.get('manual') === '1') drawFrame();
 else { requestAnimationFrame(frame); setInterval(timer, 50); }
