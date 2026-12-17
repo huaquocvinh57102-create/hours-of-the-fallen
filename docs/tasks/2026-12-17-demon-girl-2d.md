@@ -10,7 +10,7 @@ young demon woman. A clock with a cracked face and no hands hangs on the wall be
 four chains: one wound from her **wrist** up to the shoulder, one round her **waist**, one tight round her
 **neck**, and one from her **chest** straight up to the clock. Each floor he wins, one chain breaks and her
 hair turns a little more pink. In floors 1–2 she never speaks; she only deals. At the very end she stands up,
-free, and they smile at each other. In the epilogue his wife (same face, pink hair tied up loosely, the same
+free, and they smile at each other. In the epilogue his wife (same face, silver ash hair tied up loosely, the same
 mole) makes coffee in a sunny kitchen.
 
 Fixed traits (must appear in every version):
@@ -41,20 +41,21 @@ These drawings are also the **reference for a 3D model later**, so they must wor
 - Separate close-ups: head front + side (hair volume, horn shape and where the horns grow out of the
   head), hands, shoes, the hair pin, one chain link and its cuffs (wrist, waist, neck, chest).
 - A colour palette strip with hex codes for skin, eyes, every hair stage, dress, chains, horns.
-Chained = cold, white hair, low saturation; freed = warm, rosy. Colour lives mostly in the hair and eyes.
+Chained = cold, low saturation; freed = warm, rosy. Colour lives mostly in the hair and eyes.
 
 ## Deliver (all under `public/assets/character/demon-girl/` + a preview page)
 1. **Model sheet / turnaround** (most important): freed version AND chained version, front, three-quarter,
    side, back, A-pose, with guide lines, plus the close-ups and colour strip above.
 2. **Two key looks**, full body, 1024×1536 PNG:
-   - `chained.png`: seated behind the table, all four chains, gloomy, white hair, head slightly bowed.
-   - `freed.png`: standing, no chains, bright pink hair, warm smile.
+   - `chained.png`: seated behind the table, all four chains, gloomy, silver ash hair, head slightly bowed.
+   - `freed.png`: standing, no chains, silver ash hair, warm light, warm smile.
 3. **Hair stages**, bust shots 768×768 PNG, same pose, `stage-0.png` … `stage-4.png`:
-   0 white · 1 roots blush pink · 2 pale peach-blossom pink · 3 mostly pink, a few white tips · 4 vivid pink.
+   Owner 2026-12-17: hair is **silver with a light ash-grey tint in every stage**, freed and epilogue included
+   (not pure white, not pink). Stages differ by chains, expression, light and warmth, not hair colour.
    Chains present per stage: 0 all four · 1 no wrist chain · 2 no waist · 3 no neck · 4 none.
 4. **Expressions**, bust, 512×512 each: `neutral`, `glance` (looks up for a moment), `pained` (chain tightens),
    `tiny-smile` (corner of the mouth, gone fast), `encourage` (soft, for when he loses), `smile` (freed).
-5. **Epilogue wife** bust 768×768 `wife.png`: same face and mole, pink hair tied up loosely, everyday clothes,
+5. **Epilogue wife** bust 768×768 `wife.png`: same face and mole, silver ash hair tied up loosely, everyday clothes,
    morning light. Horns are **not** shown, or only hinted by the hair shape (the ending stays open).
 6. **Layered version for animation later**: for `chained` and `freed`, also export separate transparent PNG
    layers (back hair, body, face, eyes open/closed, mouth shapes, front hair, horns, each chain) so we can
