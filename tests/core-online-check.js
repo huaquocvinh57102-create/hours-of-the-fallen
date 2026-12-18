@@ -1,7 +1,8 @@
 // The native apps play online through the same server as the web game. This starts server.js on a
 // spare port, connects two players the way the apps do (hello, quick match, ready with a draft),
 // each with its own rules bundle (native/core) turning the server's messages into views, and plays
-// until the match ends. Checks that the apps' views agree with the server's story every turn.
+// until the match ends. Checks that the apps' views agree with the server's story every turn, and that
+// a player who lays cards but lets the clock run out (draft sent, never ready) has them revealed as laid.
 // Usage: node tests/core-online-check.js
 'use strict';
 const { spawn, execFileSync } = require('child_process');
@@ -25,7 +26,7 @@ function engine(lang) {
 }
 
 const PORT = 18000 + Math.floor(Math.random() * 1000);
-const server = spawn(process.execPath, [path.join(root, 'server.js')], { env: { ...process.env, PORT: String(PORT), START_HP: '14' }, stdio: 'ignore' });
+const server = spawn(process.execPath, [path.join(root, 'server.js')], { env: { ...process.env, PORT: String(PORT), START_HP: '14', TURN_SECS: '3' }, stdio: 'ignore' });
 const fail = e => { console.error('core online FAILED:', e && e.stack || e); server.kill(); process.exit(1); };
 setTimeout(() => fail(new Error('timed out')), 120000).unref();
 
@@ -48,6 +49,7 @@ function player(name, lang) {
           const last = r.log.length ? r.log[r.log.length - 1].hp : null;
           if (last && (last[0] !== r.view.me.hp || last[1] !== r.view.op.hp)) throw new Error(`${name}: hp ${r.view.me.hp}/${r.view.op.hp} but the story ends at ${last}`);
           if (r.plays.length !== 2) throw new Error('plays');
+          if (p.turns === 1 && p.drafted != null && r.plays[0].length !== p.drafted) throw new Error(`${name}: laid ${p.drafted} demons, let time run out, ${r.plays[0].length} were revealed`);
           p.view = r.view;
           if (m.over) { p.result = r.view.result; if (!['win', 'lose', 'draw'].includes(p.result)) throw new Error('result ' + p.result); p.done(); }
           else p.plan();
@@ -66,6 +68,8 @@ function player(name, lang) {
         if (call('check', { ...plan, slots }).slots.every(s => s.cond.every(x => x.ok))) plan.slots = slots;
       }
       const it = h.find(c => c.kind === 'item'); if (it) plan.item = it.uid;
+      // first turn, one player only lays the cards (the apps send a draft on every change) and lets time run out
+      if (name === 'En' && p.turns === 0) { p.drafted = plan.slots.length; p.send({ t: 'draft', d: call('netDraft', plan) }); return; }
       p.send({ t: 'ready', d: call('netDraft', plan) });
     };
     p.done = () => { p.waiters.forEach(f => f()); };

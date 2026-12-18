@@ -262,7 +262,13 @@ public class MainActivity extends Activity implements Net.Listener {
         if (!online) return;
         switch (m.optString("t")) {
             case "welcome":
-                if (!m.optBoolean("inMatch")) afterWelcome();
+                if (m.optBoolean("inMatch")) break; // the server sends "resume" next
+                if (view != null && !"end".equals(view.optString("phase"))) {
+                    // the line came back but the match is gone (the server restarted, or the match ended meanwhile)
+                    view = null; waiting = false; timerView = null;
+                    lobbyStatus = tr("Trận vừa rồi không còn trên máy chủ. Bạn có thể ghép trận mới.", "That match is no longer on the server. You can start a new one.");
+                    showLobby();
+                } else afterWelcome();
                 break;
             case "queued": lobbyStatus = tr("Đang chờ người chơi khác…", "Waiting for another player…"); if (view == null) showLobby(); break;
             case "room": roomCode = m.optString("code"); lobbyStatus = tr("Gửi mã này cho bạn bè và chờ họ vào.", "Send this code to a friend and wait for them to join."); showLobby(); break;
@@ -395,10 +401,10 @@ public class MainActivity extends Activity implements Net.Listener {
         if (item != null) mine.addView(button(tr("Vật phẩm: ", "Item: ") + item.optString("name") + tr("  (chạm để rút về)", "  (tap to take back)"), v -> { if (!waiting) { item = null; refreshCheck(); } }));
         if (spirit != null) {
             Button b = button(tr("Tinh linh mới: ", "New familiar: ") + spirit.optString("name") + " · " + abilName(spirit, spAb) + tr("  (chạm đổi chiêu, giữ để rút về)", "  (tap to change, hold to take back)"),
-                    v -> { if (!waiting) { spAb = (spAb + 1) % spirit.optJSONArray("abil").length(); showTable(); } });
+                    v -> { if (!waiting) { spAb = (spAb + 1) % spirit.optJSONArray("abil").length(); syncDraft(); showTable(); } });
             b.setOnLongClickListener(v -> { if (!waiting) { spirit = null; refreshCheck(); } return true; });
             mine.addView(b);
-        } else if (sp != null) mine.addView(button(tr("Chiêu của tinh linh: ", "Familiar's ability: ") + abilName(sp, spAb), v -> { if (!waiting) { spAb = (spAb + 1) % sp.optJSONArray("abil").length(); showTable(); } }));
+        } else if (sp != null) mine.addView(button(tr("Chiêu của tinh linh: ", "Familiar's ability: ") + abilName(sp, spAb), v -> { if (!waiting) { spAb = (spAb + 1) % sp.optJSONArray("abil").length(); syncDraft(); showTable(); } }));
         if (slotCheck != null) for (int i = 0; i < slotCheck.length() && i < slots.size(); i++) {
             JSONArray cond = slotCheck.optJSONObject(i).optJSONArray("cond");
             for (int j = 0; cond != null && j < cond.length(); j++) {
@@ -548,7 +554,19 @@ public class MainActivity extends Activity implements Net.Listener {
         return a;
     }
 
+    /** Online: tell the server what lies on the table now, so a turn that runs out of time is revealed as laid. */
+    private void syncDraft() {
+        if (!online || waiting || view == null || !"plan".equals(view.optString("phase"))) return;
+        core.call("netDraft", planJson(), d -> {
+            if (d == null || d.has("error") || waiting) return;
+            JSONObject m = new JSONObject();
+            try { m.put("t", "draft"); m.put("d", d); } catch (JSONException ignored) { }
+            net.send(m);
+        });
+    }
+
     private void refreshCheck() {
+        syncDraft();
         if (slots.isEmpty()) { slotCheck = null; showTable(); return; }
         core.call("check", planJson(), r -> { slotCheck = r.optJSONArray("slots"); showTable(); });
     }

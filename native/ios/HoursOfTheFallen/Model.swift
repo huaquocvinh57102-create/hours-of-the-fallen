@@ -193,6 +193,7 @@ final class Game: ObservableObject {
         guard !waiting else { return }
         let n = spirit?.abil?.count ?? view?.me.spirit?.abil.count ?? 1
         spAb = (spAb + 1) % max(1, n)
+        syncDraft()
     }
 
     private var plan: [String: Any] {
@@ -203,7 +204,17 @@ final class Game: ObservableObject {
     }
 
     private struct CheckAnswer: Decodable { struct S: Decodable { var uid: Int; var cond: [Cond]; var sealable: Bool? }; var slots: [S] }
+    /// Online: tell the server what lies on the table now, so a turn that runs out of time is revealed as laid.
+    private func syncDraft() {
+        guard online, !waiting, view?.phase == "plan" else { return }
+        core?.call("netDraft", plan) { [weak self] data in
+            guard let self, !self.waiting, let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], d["error"] == nil else { return }
+            self.net.send(["t": "draft", "d": d])
+        }
+    }
+
     func refreshCheck() {
+        syncDraft()
         if slots.isEmpty { checks = [:]; sealable = []; return }
         core?.call("check", plan, as: CheckAnswer.self) { [weak self] r in
             if case .success(let a) = r {
@@ -288,7 +299,14 @@ final class Game: ObservableObject {
         let t = m["t"] as? String ?? ""
         func ms(_ k: String) -> Double { (m[k] as? NSNumber)?.doubleValue ?? 0 }
         switch t {
-        case "welcome": if (m["inMatch"] as? Bool) != true { afterWelcome() }
+        case "welcome":
+            if (m["inMatch"] as? Bool) == true { break } // the server sends "resume" next
+            if let v = view, v.phase != "end" {
+                // the line came back but the match is gone (the server restarted, or the match ended meanwhile)
+                view = nil; waiting = false; opAway = ""
+                lobbyStatus = tr("Trận vừa rồi không còn trên máy chủ. Bạn có thể ghép trận mới.", "That match is no longer on the server. You can start a new one.")
+                screen = .lobby
+            } else { afterWelcome() }
         case "queued": lobbyStatus = tr("Đang chờ người chơi khác…", "Waiting for another player…")
         case "room":
             roomCode = m["code"] as? String ?? ""
