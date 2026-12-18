@@ -318,3 +318,10 @@
   source: {flow: "Hours of the Fallen - SFX", generation: "xtOd9HMygofbPc6NcqVH"}
   date: 2026-12-16
   ships: true
+- path: assets/character/demon-girl/demon-girl-codex.glb
+  origin: code
+  tool: "Codex, Blender 4.3.2 Python scripts in art-src/demon-girl-3d-codex/ (mesh, vertex colours, inverted hull, skinning and idle)"
+  model: "GPT-6"
+  source: {branch: "art/demon-girl-2d", commit: "2c15e5fd0a0113c4f0ab824ad9258ef35c7ac5cc", sheet: "public/assets/character/demon-girl/turnaround-freed.png", studies: "head-front.png, head-side.png, palette.png"}
+  date: 2026-12-18
+  ships: true
