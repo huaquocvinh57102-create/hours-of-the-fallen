@@ -163,7 +163,7 @@ final class Game: ObservableObject {
         sound.play("place", volume: 0.7)
         switch c.kind {
         case "item": item = c
-        case "spirit": spirit = c; spAb = 0
+        case "spirit": spAb = 0; spirit = c  // the ability first: setting the familiar sends the draft
         default:
             guard slots.count < v.me.slots else { error = tr("Hết ô quỷ. Bấm giữ một lá trên bàn để rút về.", "No free demon slot. Press and hold a card on the table to take it back."); return }
             slots.append(SlotPlan(card: c)); refreshCheck()

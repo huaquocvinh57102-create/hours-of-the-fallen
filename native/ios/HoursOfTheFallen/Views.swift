@@ -250,7 +250,7 @@ struct TableView: View {
                         if let sp = game.spirit {
                             Button(tr("Tinh linh mới: ", "New familiar: ") + sp.name + " · " + (sp.abil?[safe: game.spAb]?.n ?? "") + tr("  (bấm đổi chiêu, giữ để rút về)", "  (tap to change, hold to take back)")) { game.cycleSpiritAbility() }
                                 .buttonStyle(Pill())
-                                .simultaneousGesture(LongPressGesture().onEnded { _ in if !game.waiting { game.spirit = nil } })
+                                .simultaneousGesture(LongPressGesture().onEnded { _ in if !game.waiting { game.spAb = game.view?.me.spirit?.ab ?? 0; game.spirit = nil } })
                         } else if let sp = v.me.spirit {
                             Button(tr("Chiêu của tinh linh: ", "Familiar's ability: ") + (sp.abil[safe: game.spAb]?.n ?? "")) { game.cycleSpiritAbility() }.buttonStyle(Pill())
                         }

@@ -423,7 +423,7 @@ public class MainActivity extends Activity implements Net.Listener {
         if (spirit != null) {
             Button b = button(tr("Tinh linh mới: ", "New familiar: ") + spirit.optString("name") + " · " + abilName(spirit, spAb) + tr("  (chạm đổi chiêu, giữ để rút về)", "  (tap to change, hold to take back)"),
                     v -> { if (!waiting) { spAb = (spAb + 1) % spirit.optJSONArray("abil").length(); syncDraft(); showTable(); } });
-            b.setOnLongClickListener(v -> { if (!waiting) { spirit = null; refreshCheck(); } return true; });
+            b.setOnLongClickListener(v -> { if (!waiting) { spirit = null; spAb = sp == null ? 0 : sp.optInt("ab"); refreshCheck(); } return true; });
             mine.addView(b);
         } else if (sp != null) mine.addView(button(tr("Chiêu của tinh linh: ", "Familiar's ability: ") + abilName(sp, spAb), v -> { if (!waiting) { spAb = (spAb + 1) % sp.optJSONArray("abil").length(); syncDraft(); showTable(); } }));
         if (slotCheck != null) for (int i = 0; i < slotCheck.length() && i < slots.size(); i++) {
