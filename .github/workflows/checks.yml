@@ -21,6 +21,12 @@ jobs:
       - name: Online server can still load the game (vi, en)
         run: node tests/engine-check.js
 
+      - name: Rules bundle for the native apps runs in a bare engine
+        run: |
+          node tests/core-check.js
+          npm ci --no-audit --no-fund
+          node tests/core-online-check.js
+
       - name: Computer vs computer, 30 games, rules invariants
         run: node tests/sim.js 30 1
 
