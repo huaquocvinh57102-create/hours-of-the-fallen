@@ -280,7 +280,7 @@ public class MainActivity extends Activity implements Net.Listener {
                 lobbyStatus = ""; roomCode = "";
                 core.call("netStart", m, r -> {
                     if (failed(r)) return;
-                    view = r; clearPlan(); restoreDraft(m.optJSONObject("draft")); showTable();
+                    view = r; clearPlan(); restoreDraft(m.optJSONObject("draft")); syncDraft(); showTable();
                     if (!waiting) net.send("atplan");
                     sound.play("shuffle");
                 });
@@ -298,6 +298,8 @@ public class MainActivity extends Activity implements Net.Listener {
                     waiting = false; opReady = false;
                     deadlineAt = System.currentTimeMillis() + m.optLong("turnSecs", 90) * 1000L;
                     view = r.optJSONObject("view");
+                    // the server's next turn starts now with no draft: send the plan as it will show (the familiar's ability)
+                    if ("plan".equals(view.optString("phase"))) { clearPlan(); syncDraft(); }
                     showReveal(r);
                 });
                 break;

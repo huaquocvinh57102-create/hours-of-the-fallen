@@ -338,7 +338,7 @@ final class Game: ObservableObject {
                 guard let self else { return }
                 switch r {
                 case .success(let v):
-                    self.view = v; self.clearPlan(); self.restoreDraft(m["draft"] as? [String: Any]); self.showTable()
+                    self.view = v; self.clearPlan(); self.restoreDraft(m["draft"] as? [String: Any]); self.syncDraft(); self.showTable()
                     if !self.waiting { self.net.send("atplan") }
                     self.sound.play("shuffle")
                 case .failure(let e): self.error = e.error
@@ -361,7 +361,10 @@ final class Game: ObservableObject {
                 case .success(let res):
                     self.waiting = false; self.opReady = false
                     self.deadline = Date().addingTimeInterval(secs)
-                    self.view = res.view; self.sound.play("reveal"); self.screen = .reveal(res)
+                    self.view = res.view
+                    // the server's next turn starts now with no draft: send the plan as it will show (the familiar's ability)
+                    if res.view.phase == "plan" { self.clearPlan(); self.syncDraft() }
+                    self.sound.play("reveal"); self.screen = .reveal(res)
                 case .failure(let e): self.error = e.error
                 }
             }
