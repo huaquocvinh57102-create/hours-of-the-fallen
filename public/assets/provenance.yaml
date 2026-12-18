@@ -318,3 +318,389 @@
   source: {flow: "Hours of the Fallen - SFX", generation: "xtOd9HMygofbPc6NcqVH"}
   date: 2026-12-16
   ships: true
+
+# Demon girl 2D design trial (prompt summaries, paths relative to public/)
+- path: assets/character/demon-girl/chained.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Head lowered, seated, dealing at a scratched wood table below a cracked handless clock, four iron chains, cold stone room by candlelight."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/encourage.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Square expression sheet crop, gentle encouraging smile and tilted head."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/freed.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Standing, smiling at the viewer in warm morning light, floating hair, no chains."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/glance.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Square expression sheet crop, a quick upward glance."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/hair-pin.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Anime model sheet, clean lines and flat colours. Double-loop brass winding-key barrette on white."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/hand.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Anime model sheet, clean lines and flat colours. Relaxed hand with faint blue wrist veins on white."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/head-front.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Front view of face and horn roots on white."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/head-side.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Left profile with exposed horn roots on white."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/body.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Head lowered, seated, dealing at a scratched wood table below a cracked handless clock, four iron chains, cold stone room by candlelight. Export registered body layer."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/chain-chest.png
+  origin: code
+  tool: "Canvas 2D vector drawing"
+  prompt: "Draw separate transparent chain-chest cel registered to the chained character at 1024 x 1536."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/chain-neck.png
+  origin: code
+  tool: "Canvas 2D vector drawing"
+  prompt: "Draw separate transparent chain-neck cel registered to the chained character at 1024 x 1536."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/chain-waist.png
+  origin: code
+  tool: "Canvas 2D vector drawing"
+  prompt: "Draw separate transparent chain-waist cel registered to the chained character at 1024 x 1536."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/chain-wrist.png
+  origin: code
+  tool: "Canvas 2D vector drawing"
+  prompt: "Draw separate transparent chain-wrist cel registered to the chained character at 1024 x 1536."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/eyes-closed.png
+  origin: code
+  tool: "Canvas 2D vector drawing"
+  prompt: "Draw separate transparent eyes-closed cel registered to the chained character at 1024 x 1536."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/eyes-open.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Head lowered, seated, dealing at a scratched wood table below a cracked handless clock, four iron chains, cold stone room by candlelight. Export registered eyes-open layer."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/face.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Head lowered, seated, dealing at a scratched wood table below a cracked handless clock, four iron chains, cold stone room by candlelight. Export registered face layer."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/hair-back.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Head lowered, seated, dealing at a scratched wood table below a cracked handless clock, four iron chains, cold stone room by candlelight. Export registered hair-back layer."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/hair-front.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Head lowered, seated, dealing at a scratched wood table below a cracked handless clock, four iron chains, cold stone room by candlelight. Export registered hair-front layer."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/hands-cards.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Head lowered, seated, dealing at a scratched wood table below a cracked handless clock, four iron chains, cold stone room by candlelight. Export registered hands-cards layer."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/horns.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Head lowered, seated, dealing at a scratched wood table below a cracked handless clock, four iron chains, cold stone room by candlelight. Export registered horns layer."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/mouth-open.png
+  origin: code
+  tool: "Canvas 2D vector drawing"
+  prompt: "Draw separate transparent mouth-open cel registered to the chained character at 1024 x 1536."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/mouth-rest.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Head lowered, seated, dealing at a scratched wood table below a cracked handless clock, four iron chains, cold stone room by candlelight. Export registered mouth-rest layer."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/mouth-smile.png
+  origin: code
+  tool: "Canvas 2D vector drawing"
+  prompt: "Draw separate transparent mouth-smile cel registered to the chained character at 1024 x 1536."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/room.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Empty anime background plate. Low stone chamber, candlelight and cracked handless clock."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/chained/table.png
+  origin: code
+  tool: "Canvas 2D vector drawing"
+  prompt: "Draw separate transparent table cel registered to the chained character at 1024 x 1536."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/freed/body.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Standing, smiling at the viewer in warm morning light, floating hair, no chains. Export registered body layer."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/freed/eyes-closed.png
+  origin: code
+  tool: "Canvas 2D vector drawing"
+  prompt: "Draw separate transparent eyes-closed cel registered to the freed character at 1024 x 1536."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/freed/eyes-open.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Standing, smiling at the viewer in warm morning light, floating hair, no chains. Export registered eyes-open layer."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/freed/face.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Standing, smiling at the viewer in warm morning light, floating hair, no chains. Export registered face layer."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/freed/hair-back.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Standing, smiling at the viewer in warm morning light, floating hair, no chains. Export registered hair-back layer."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/freed/hair-front.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Standing, smiling at the viewer in warm morning light, floating hair, no chains. Export registered hair-front layer."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/freed/horns.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Standing, smiling at the viewer in warm morning light, floating hair, no chains. Export registered horns layer."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/freed/mouth-open.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Standing, smiling at the viewer in warm morning light, floating hair, no chains. Export registered mouth-open layer."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/freed/mouth-rest.png
+  origin: code
+  tool: "Canvas 2D vector drawing"
+  prompt: "Draw separate transparent mouth-rest cel registered to the freed character at 1024 x 1536."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/freed/mouth-smile.png
+  origin: code
+  tool: "Canvas 2D vector drawing"
+  prompt: "Draw separate transparent mouth-smile cel registered to the freed character at 1024 x 1536."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/layers/freed/room.png
+  origin: ai
+  tool: "OpenAI ImageGen with Canvas masks and cel assembly"
+  prompt: "Empty anime background plate. Warm morning sun through an arched stone window."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/link-wrist.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Anime model sheet, clean lines and flat colours. Single iron link engraved III and a wrist cuff on white."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/neck-chest.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Anime model sheet, clean lines and flat colours. Narrow collar and separate chest eyelet on white."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/neutral.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Square expression sheet crop, quiet neutral gaze."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/pained.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Square expression sheet crop, eyes squeezed shut as collar tightens."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/palette.png
+  origin: code
+  tool: "Canvas 2D"
+  prompt: "Bilingual sRGB swatches and hex codes for skin, eyes, ash silver hair shared by stages 0–4, hair shade, dress, iron, horns and brass."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/shoe.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Anime model sheet, clean lines and flat colours. Brown ankle strap shoe with brass buckle on white."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/smile.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Square expression sheet crop, joyful open smile after release."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/stage-0.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Fixed waist-up pose, hand at collarbone. Downcast in dim blue light. Remaining iron chains: wrist to shoulder, waist, neck and chest."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/stage-1.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Fixed waist-up pose, hand at collarbone. Surprise in soft blue light. Remaining iron chains: waist, neck and chest."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/stage-2.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Fixed waist-up pose, hand at collarbone. Quiet in neutral light. Remaining iron chains: neck and chest."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/stage-3.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Fixed waist-up pose, hand at collarbone. Tiny smile in peach light. Remaining iron chains: vertical chest chain only."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/stage-4.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Fixed waist-up pose, hand at collarbone. Happy smile in warm sunlight. Remaining iron chains: none."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/tiny-smile.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Square expression sheet crop, one corner of mouth lifts."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/turnaround-chained.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Orthographic A-pose, front, three-quarter, left profile and back on white with seven shared height guides. Add iron chains at right arm, waist, neck and chest."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/turnaround-freed.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Original adult anime card dealer, ash silver hair, ember red eyes, mole below her left eye, unequal clock-hand horns, brass winding key, oxblood dress. Flat cel colours and clean outlines. Orthographic A-pose, front, three-quarter, left profile and back on white with seven shared height guides. Freed without hardware."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/waist.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Anime model sheet, clean lines and flat colours. Iron waist band, clasp and chain on white."
+  date: 2026-12-17
+  ships: false
+- path: assets/character/demon-girl/wife.png
+  origin: ai
+  tool: "OpenAI ImageGen, Canvas PNG export"
+  prompt: "Epilogue. Same red eyes and mole under her left eye, ash silver hair in loose bun with key pin, no horns. Everyday clothes, pouring coffee in a sunny kitchen."
+  date: 2026-12-17
+  ships: false
+- path: character-preview.html
+  origin: code
+  tool: "HTML, CSS and JavaScript"
+  prompt: "Bilingual standalone character design trial with stage selection, original resolution sheets and interactive layer swaps."
+  date: 2026-12-17
+  ships: false
+- path: ../docs/review/demon-girl/desktop-art.png
+  origin: code
+  tool: "Playwright Chromium"
+  prompt: "Capture character-preview.html at 1280 x 720 showing art."
+  date: 2026-12-17
+  ships: false
+- path: ../docs/review/demon-girl/desktop-freed.png
+  origin: code
+  tool: "Playwright Chromium"
+  prompt: "Capture character-preview.html at 1280 x 720 showing freed."
+  date: 2026-12-17
+  ships: false
+- path: ../docs/review/demon-girl/desktop-layers.png
+  origin: code
+  tool: "Playwright Chromium"
+  prompt: "Capture character-preview.html at 1280 x 720 showing layers."
+  date: 2026-12-17
+  ships: false
+- path: ../docs/review/demon-girl/desktop-stages.png
+  origin: code
+  tool: "Playwright Chromium"
+  prompt: "Capture character-preview.html at 1280 x 720 showing stages."
+  date: 2026-12-17
+  ships: false
+- path: ../docs/review/demon-girl/desktop.png
+  origin: code
+  tool: "Playwright Chromium"
+  prompt: "Capture character-preview.html at 1280 x 720 showing chained turnaround."
+  date: 2026-12-17
+  ships: false
+- path: ../docs/review/demon-girl/phone-art.png
+  origin: code
+  tool: "Playwright Chromium"
+  prompt: "Capture character-preview.html at 852 x 393 showing art."
+  date: 2026-12-17
+  ships: false
+- path: ../docs/review/demon-girl/phone-freed.png
+  origin: code
+  tool: "Playwright Chromium"
+  prompt: "Capture character-preview.html at 852 x 393 showing freed."
+  date: 2026-12-17
+  ships: false
+- path: ../docs/review/demon-girl/phone-layers.png
+  origin: code
+  tool: "Playwright Chromium"
+  prompt: "Capture character-preview.html at 852 x 393 showing layers."
+  date: 2026-12-17
+  ships: false
+- path: ../docs/review/demon-girl/phone-stages.png
+  origin: code
+  tool: "Playwright Chromium"
+  prompt: "Capture character-preview.html at 852 x 393 showing stages."
+  date: 2026-12-17
+  ships: false
+- path: ../docs/review/demon-girl/phone.png
+  origin: code
+  tool: "Playwright Chromium"
+  prompt: "Capture character-preview.html at 852 x 393 showing chained turnaround."
+  date: 2026-12-17
+  ships: false

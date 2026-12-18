@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nàng quỷ / Demon girl · Hours of the Fallen</title>
+<link rel="icon" href="data:,">
+<style>
+@font-face{font-family:Book;src:url(vendor/eb-garamond/eb-garamond-latin-400-normal.woff2)}
+@font-face{font-family:Book;src:url(vendor/eb-garamond/eb-garamond-vietnamese-400-normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0329,U+1EA0-1EF9}
+*{box-sizing:border-box}
+:root{--wine:#732438;--line:#ddd6ce;--paper:#f6f4f0;--ink:#35252c;--brass:#e5bc7c}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.4 Arial,sans-serif;display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100dvh}
+button,select,a{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button,select{background:white;border:1px solid var(--line);border-radius:5px;padding:9px 14px;font-size:14px}
+button[aria-pressed=true],button:hover{background:var(--wine);color:white;border-color:var(--wine)}
+:focus-visible{outline:3px solid #b28736;outline-offset:2px}
+aside{background:#351821;color:#fff6eb;padding:27px 18px 24px;display:flex;flex-direction:column;align-items:center}
+.brand{font:12px Book,serif;letter-spacing:2.3px;color:var(--brass);text-transform:uppercase}
+.portrait{width:142px;aspect-ratio:1;margin:28px auto 16px;border-radius:50%;background:#fff center 4px/92% auto no-repeat url(assets/character/demon-girl/head-front.png);outline:1px solid var(--brass);outline-offset:6px}
+h1,h2{font:normal 34px/1.1 Book,serif;margin:0}
+h1 span{display:block;text-align:center;font-size:20px;color:#efd4b1;margin-top:2px}
+nav{width:100%;margin:27px 0 15px;display:grid;gap:4px}
+nav button{display:flex;align-items:center;gap:12px;background:none;border-color:transparent;text-align:left;padding:12px 8px;font-size:14px}
+nav span{font:13px monospace;color:#dfb375}
+nav button[aria-pressed=true]{background:#733045;border-color:#89495a}
+aside small{margin-top:auto;letter-spacing:1px;color:#dfbc97;text-transform:uppercase;font-size:10px}
+#picker{display:none}
+main{min-width:0;padding:20px clamp(16px,2.6vw,52px);display:flex;flex-direction:column;gap:16px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{min-height:52px}
+h2{font-size:clamp(26px,2.5vw,38px)}
+.group{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+#panel{display:flex;align-items:center;justify-content:center;background:white;border:1px solid var(--line);border-radius:5px;min-height:0;flex:1;overflow:hidden}
+figure{margin:0;min-width:0;text-align:center}
+figure a{display:block;cursor:zoom-in}
+figure img{max-width:100%;width:auto;max-height:calc(100dvh - 158px);display:block;margin:auto;object-fit:contain}
+figcaption{font-size:14px;padding:6px}
+footer{color:#705961;font-size:13px;min-height:24px}
+a{color:var(--wine);text-underline-offset:3px}
+.pair,.split{display:flex;align-items:center;justify-content:space-evenly;gap:12px;width:100%}
+.pair img{max-height:calc(100dvh - 190px)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);align-items:center;justify-items:center;padding:8px;gap:10px}
+.grid img{max-height:calc((100dvh - 244px)/2)}
+.split>#stage,.stack{flex:1}
+.split img,.stack{max-height:calc(100dvh - 160px)}
+.controls{width:37%;padding:12px 22px 12px 0;display:grid;gap:15px;text-align:left}
+.controls strong{font:26px Book,serif}
+.controls p{margin:0}
+.controls label{display:flex;align-items:center;gap:8px}
+input{accent-color:var(--wine);width:18px;height:18px}
+.stack{display:grid;aspect-ratio:2/3;flex:0 1 auto;height:calc(100dvh - 160px);max-width:60%;background:#eee}
+.stack img{grid-area:1/1;width:100%;height:100%;object-fit:contain;min-height:0;min-width:0}
+#steps button{min-width:39px}
+#files{display:flex;gap:5px 12px;flex-wrap:wrap;padding:10px 0}
+#files a{font-size:13px}
+details{font-size:14px}
+summary{cursor:pointer}
+@media(max-width:1060px),(max-height:635px){
+ body{display:flex;flex-direction:column}
+ aside{padding:6px 16px;flex-direction:row;gap:12px;justify-content:space-between}
+ h1{font-size:22px}h1 span{display:inline;font-size:18px}h1 span:before{content:' / '}
+ .brand,nav,.portrait,aside small{display:none}
+ #picker{display:block;background:#502433;color:white;border-color:#996978;padding:6px}
+ main{flex:1;padding:8px 14px;gap:7px}
+ header{min-height:36px}h2{font-size:24px}
+ button,select{font-size:13px;padding:8px 10px}
+ footer{font-size:12px;min-height:18px}
+ figure img,.split img,.stack{max-height:calc(100dvh - 148px)}
+ .pair img{max-height:calc(100dvh - 174px)}
+ .grid{gap:4px;padding:3px}.grid img{max-height:calc((100dvh - 204px)/2)}
+ figcaption{font-size:12px;padding:3px}
+ .controls{width:47%;gap:6px;font-size:13px;padding:6px}
+ .controls strong{font-size:19px}
+ .controls button{padding:7px}
+ .controls label{gap:2px}
+}
+@media(max-width:660px){
+ aside{padding:10px;gap:5px}h1{font-size:19px}h1 span{display:block;font-size:15px}h1 span:before{content:''}
+ h2{width:100%;margin:6px 0}
+ main{padding:8px;flex:none}
+ .split,.pair{flex-direction:column}
+ .controls{width:100%;padding:12px}.split img{max-height:52dvh}
+ .grid{grid-template-columns:repeat(2,1fr)}.grid img{max-height:unset}
+ .stack{height:48dvh;max-width:100%}
+ #panel{flex:none;min-height:140px}
+}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">Hours of the Fallen</div>
+  <div class="portrait"></div>
+  <h1>Nàng quỷ<span>Demon girl</span></h1>
+  <nav aria-label="Mục / Sections"></nav>
+  <select id="picker" aria-label="Mục / Sections"></select>
+  <small>Thiết kế thử / Design trial</small>
+</aside>
+<main>
+  <header><h2></h2><div class="group" id="options"></div></header>
+  <div id="panel"></div>
+  <footer class="row"></footer>
+</main>
+<script>
+const root='assets/character/demon-girl/';
+const sections=['Bốn góc / Turnaround','Chi tiết / Details','Hai dáng / Key art','Giai đoạn / Stages','Biểu cảm / Faces','Đoạn kết / Epilogue','Tách lớp / Layers'];
+const poses=['Bị xích / Chained','Tự do / Freed'];
+const parts=['Cổ tay / Wrist','Eo / Waist','Cổ / Neck','Ngực / Chest'];
+const chains=['chain-wrist','chain-waist','chain-neck','chain-chest'];
+const features=['Mặt trước / Front','Mặt nghiêng / Profile'];
+const items=['hand','shoe','hair-pin','link-wrist','waist','neck-chest'];
+const faces=['neutral','glance','pained','tiny-smile','encourage','smile'];
+const $=s=>document.querySelector(s);
+const panel=$('#panel'), options=$('#options'), footer=$('footer'), picker=$('#picker');
+const url=id=>root+id+'.png';
+function figure(id,label,caption=true){
+  return '<figure><a href="'+url(id)+'" target="_blank" rel="noopener"><img src="'+url(id)+'" alt="'+label+'"></a>'+
+    (caption?'<figcaption>'+label+'</figcaption>':'')+'</figure>';
+}
+function choices(container,labels,current,choose){
+  container.replaceChildren();
+  labels.forEach((label,i)=>{
+    const button=document.createElement('button');
+    button.textContent=label;
+    button.setAttribute('aria-pressed',i===current);
+    button.onclick=()=>{
+      [...container.children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+      choose(i);
+    };
+    container.append(button);
+  });
+}
+function show(id,label,note){
+  panel.innerHTML=figure(id,label,false);
+  footer.innerHTML='<span>'+note+'</span><a href="'+url(id)+'" target="_blank" rel="noopener">Ảnh gốc / Full size</a>';
+}
+function gallery(ids,labels,layout='grid'){
+  panel.innerHTML='<div class="'+layout+'">'+ids.map((id,i)=>figure(id,labels[i])).join('')+'</div>';
+  footer.textContent='Chạm vào ảnh để phóng to / Tap an image to enlarge';
+}
+function stages(){
+  panel.innerHTML='<div class="split"><div id="stage"></div><div class="controls"><strong aria-live="polite"></strong><div class="group" id="steps"></div><div id="status"></div></div></div>';
+  function select(i){
+    $('#stage').innerHTML=figure('stage-'+i,'Giai đoạn / Stage '+i,false);
+    $('.controls strong').textContent='Giai đoạn / Stage '+i+' · '+(4-i)+'/4';
+    $('#status').innerHTML=parts.map((s,j)=>'<p>'+(j<i?'<del>'+s+'</del>':'◆ '+s)+'</p>').join('');
+  }
+  choices($('#steps'),['0','1','2','3','4'],0,select);
+  select(0);
+  footer.textContent='Tóc bạc tro ở cả năm giai đoạn / Ash silver hair throughout';
+}
+function layers(i){
+  const prefix='layers/'+(i?'freed':'chained')+'/';
+  const ids=['room','hair-back','body','face','eyes-open','eyes-closed','mouth-rest','mouth-smile','mouth-open','hair-front','horns'];
+  const labels=['Phòng / Room','Tóc sau / Back hair','Thân / Body','Mặt / Face','Mở mắt / Open eyes','Nhắm mắt / Closed eyes','Mím / Rest','Cười / Smile','Há / Open mouth','Tóc trước / Front hair','Sừng / Horns'];
+  if(!i){
+    ids.push('chain-waist','chain-neck','chain-chest','chain-wrist','table','hands-cards');
+    labels.push(parts[1],parts[2],parts[3],parts[0],'Bàn / Table','Bài và tay / Cards and hands');
+  }
+  panel.innerHTML='<div class="split"><div class="stack"></div><div class="controls">'+
+    '<div class="group" id="eyes"></div><div class="group" id="mouth"></div><div class="group" id="toggles"></div></div></div>';
+  const images=ids.map((id,j)=>{
+    const img=new Image();
+    img.alt=labels[j];img.src=url(prefix+id);
+    $('.stack').append(img);
+    return img;
+  });
+  function variants(selector,start,count,initial){
+    const choose=k=>images.slice(start,start+count).forEach((img,j)=>img.hidden=j!==k);
+    choices($(selector),labels.slice(start,start+count),initial,choose);
+    choose(initial);
+  }
+  variants('#eyes',4,2,0);
+  variants('#mouth',6,3,i?2:0);
+  (i?['room']:['room',...chains]).forEach(id=>{
+    const j=ids.indexOf(id);
+    const label=document.createElement('label');
+    label.innerHTML='<input type="checkbox" checked>'+labels[j];
+    label.firstChild.onchange=event=>images[j].hidden=!event.target.checked;
+    $('#toggles').append(label);
+  });
+  footer.innerHTML='<details><summary>Lớp từ sau ra trước / Layers from back to front · 1024 × 1536</summary><div id="files">'+
+    ids.map((id,j)=>'<a href="'+url(prefix+id)+'" target="_blank" rel="noopener">'+labels[j]+'</a>').join('')+'</div></details>';
+}
+function section(index){
+  $('h2').textContent=sections[index];
+  picker.selectedIndex=index;
+  options.replaceChildren();
+  [...$('nav').children].forEach((b,j)=>b.setAttribute('aria-pressed',index===j));
+  function tabs(labels,fn){choices(options,labels,0,fn);fn(0)}
+  switch(index){
+    case 0:
+      tabs(poses,i=>show('turnaround-'+(i?'freed':'chained'),poses[i],'Dáng A · 7 đường chuẩn / A-pose · 7 guides'));
+      break;
+    case 1:
+      tabs(['Đầu / Head','Phụ kiện / Parts','Màu / Palette'],i=>{
+        if(!i)gallery(['head-front','head-side'],features,'pair');
+        if(i===1)gallery(items,['Tay / Hand','Giày / Shoe','Kẹp tóc / Hairpin','Mắt xích và còng / Link and cuff','Đai eo / Waist band','Vòng cổ và khoen ngực / Collar and eyelet']);
+        if(i===2)show('palette','Bảng màu / Palette','Màu cơ bản / Base colours · sRGB');
+      });
+      break;
+    case 2:gallery(['chained','freed'],poses,'pair');break;
+    case 3:stages();break;
+    case 4:gallery(faces,['Lặng im / Neutral','Ngước mắt / Glance','Đau đớn / Pained','Thoáng cười / Tiny smile','Động viên / Encourage','Mỉm cười / Smile']);break;
+    case 5:show('wife','Người vợ / Wife','Cà phê sáng / Morning coffee');break;
+    case 6:tabs(poses,layers);
+  }
+}
+choices($('nav'),sections,0,section);
+sections.forEach((s,i)=>{
+  picker.add(new Option(s,i));
+  $('nav').children[i].innerHTML='<span>0'+(i+1)+'</span>'+s;
+});
+picker.onchange=()=>section(picker.selectedIndex);
+section(0);
+</script>
+</body>
+</html>
