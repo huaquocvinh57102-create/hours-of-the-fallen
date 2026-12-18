@@ -70,6 +70,7 @@ final class Game: ObservableObject {
     @Published var deadline = Date()
     @Published var playerName: String { didSet { UserDefaults.standard.set(playerName, forKey: "hotf.name") } }
     private var pendingAction: String?, pendingCode: String?
+    private var lobbyAction: String?  // what the lobby is waiting on (quick, create, join), sent again after a dropped line
 
     let sound = Sound()
     private let net = Net()
@@ -97,7 +98,7 @@ final class Game: ObservableObject {
 
     func showTitle() {
         if online { net.close(); online = false }
-        view = nil; guide = nil; waiting = false
+        view = nil; guide = nil; waiting = false; lobbyAction = nil
         sound.play(music: "title")
         screen = .title
     }
@@ -287,11 +288,12 @@ final class Game: ObservableObject {
         refreshCheck()
     }
 
-    func cancelLobby() { net.send("cancel"); lobbyStatus = ""; roomCode = ""; showTitle() }
+    func cancelLobby() { net.send("cancel"); lobbyStatus = ""; roomCode = ""; lobbyAction = nil; showTitle() }
 
     private func afterWelcome() {
         guard let a = pendingAction else { return }
         pendingAction = nil
+        lobbyAction = a
         var m: [String: Any] = ["t": a]
         if a == "join" { m["code"] = pendingCode ?? "" }
         net.send(m)
@@ -323,17 +325,21 @@ final class Game: ObservableObject {
                 view = nil; waiting = false; opAway = ""
                 lobbyStatus = tr("Trận vừa rồi không còn trên máy chủ. Bạn có thể ghép trận mới.", "That match is no longer on the server. You can start a new one.")
                 screen = .lobby
-            } else { afterWelcome() }
+            } else {
+                // a dropped line takes us out of the queue and closes our room on the server: ask again
+                if pendingAction == nil, view == nil, let a = lobbyAction { pendingAction = a }
+                afterWelcome()
+            }
         case "queued": lobbyStatus = tr("Đang chờ người chơi khác…", "Waiting for another player…")
         case "room":
             roomCode = m["code"] as? String ?? ""
             lobbyStatus = tr("Gửi mã này cho bạn bè và chờ họ vào.", "Send this code to a friend and wait for them to join.")
-        case "error": lobbyStatus = m["msg"] as? String ?? ""; if view != nil { error = lobbyStatus }
+        case "error": lobbyStatus = m["msg"] as? String ?? ""; if view != nil { error = lobbyStatus } else { lobbyAction = nil }
         case "start", "resume":
             opName = m["opName"] as? String ?? ""
             waiting = m["ready"] as? Bool ?? false; opReady = m["opReady"] as? Bool ?? false; rematch = ""; opAway = ""
             deadline = Date().addingTimeInterval(m["deadlineMs"] != nil ? ms("deadlineMs") / 1000 : (m["turnSecs"] != nil ? ms("turnSecs") : 90))
-            lobbyStatus = ""; roomCode = ""
+            lobbyStatus = ""; roomCode = ""; lobbyAction = nil
             core?.call("netStart", m, as: GameView.self) { [weak self] r in
                 guard let self else { return }
                 switch r {

@@ -107,7 +107,7 @@ public class MainActivity extends Activity implements Net.Listener {
     // ------------------------------------------------------------------ title
 
     private void showTitle() {
-        view = null; guide = null; timerView = null; waiting = false; opReady = false; opAway = "";
+        view = null; guide = null; timerView = null; waiting = false; opReady = false; opAway = ""; lobbyAction = null;
         if (online) { net.close(); online = false; }
         sound.music("title");
         LinearLayout col = column();
@@ -200,6 +200,7 @@ public class MainActivity extends Activity implements Net.Listener {
     // ------------------------------------------------------------------ online lobby
 
     private String pendingAction, pendingCode;
+    private String lobbyAction; // what the lobby is waiting on (quick, create, join), sent again after a dropped line
 
     private void showLobby() {
         online = true; view = null; timerView = null;
@@ -222,7 +223,7 @@ public class MainActivity extends Activity implements Net.Listener {
         if (!lobbyStatus.isEmpty()) col.addView(text(lobbyStatus, 15, GOLD));
         if (!roomCode.isEmpty()) col.addView(text(tr("Mã phòng của bạn: ", "Your room code: ") + roomCode, 22, GOLD));
         space(col, 10);
-        col.addView(button(tr("Thôi, về màn đầu", "Never mind, back to the title"), v -> { net.send("cancel"); lobbyStatus = ""; roomCode = ""; showTitle(); }));
+        col.addView(button(tr("Thôi, về màn đầu", "Never mind, back to the title"), v -> { net.send("cancel"); lobbyStatus = ""; roomCode = ""; lobbyAction = null; showTitle(); }));
         show(col);
     }
 
@@ -235,6 +236,7 @@ public class MainActivity extends Activity implements Net.Listener {
     private void afterWelcome() {
         String a = pendingAction; pendingAction = null;
         if (a == null) return;
+        lobbyAction = a;
         JSONObject m = new JSONObject();
         try {
             m.put("t", a);
@@ -268,16 +270,20 @@ public class MainActivity extends Activity implements Net.Listener {
                     view = null; waiting = false; timerView = null;
                     lobbyStatus = tr("Trận vừa rồi không còn trên máy chủ. Bạn có thể ghép trận mới.", "That match is no longer on the server. You can start a new one.");
                     showLobby();
-                } else afterWelcome();
+                } else {
+                    // a dropped line takes us out of the queue and closes our room on the server: ask again
+                    if (pendingAction == null && lobbyAction != null && view == null) pendingAction = lobbyAction;
+                    afterWelcome();
+                }
                 break;
             case "queued": lobbyStatus = tr("Đang chờ người chơi khác…", "Waiting for another player…"); if (view == null) showLobby(); break;
             case "room": roomCode = m.optString("code"); lobbyStatus = tr("Gửi mã này cho bạn bè và chờ họ vào.", "Send this code to a friend and wait for them to join."); showLobby(); break;
-            case "error": lobbyStatus = m.optString("msg"); if (view == null) showLobby(); else toast(lobbyStatus); break;
+            case "error": lobbyStatus = m.optString("msg"); if (view == null) { lobbyAction = null; showLobby(); } else toast(lobbyStatus); break;
             case "start": case "resume": {
                 opName = m.optString("opName"); waiting = m.optBoolean("ready"); opReady = m.optBoolean("opReady"); rematch = ""; opAway = "";
                 long ms = m.has("deadlineMs") ? m.optLong("deadlineMs") : m.optLong("turnSecs", 90) * 1000L;
                 deadlineAt = System.currentTimeMillis() + ms;
-                lobbyStatus = ""; roomCode = "";
+                lobbyStatus = ""; roomCode = ""; lobbyAction = null;
                 core.call("netStart", m, r -> {
                     if (failed(r)) return;
                     view = r; clearPlan(); restoreDraft(m.optJSONObject("draft")); syncDraft(); showTable();
