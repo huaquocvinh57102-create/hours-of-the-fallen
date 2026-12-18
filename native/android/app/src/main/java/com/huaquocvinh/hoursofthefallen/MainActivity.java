@@ -107,7 +107,7 @@ public class MainActivity extends Activity implements Net.Listener {
     // ------------------------------------------------------------------ title
 
     private void showTitle() {
-        view = null; guide = null; timerView = null;
+        view = null; guide = null; timerView = null; waiting = false; opReady = false; opAway = "";
         if (online) { net.close(); online = false; }
         sound.music("title");
         LinearLayout col = column();
@@ -144,7 +144,7 @@ public class MainActivity extends Activity implements Net.Listener {
     }
 
     private void newMatch(int d, boolean tutorial) {
-        online = false;
+        online = false; waiting = false;
         showMessage(tr("Xáo bài…", "Shuffling…"));
         sound.play("shuffle");
         JSONObject a = new JSONObject();
@@ -280,7 +280,7 @@ public class MainActivity extends Activity implements Net.Listener {
                 lobbyStatus = ""; roomCode = "";
                 core.call("netStart", m, r -> {
                     if (failed(r)) return;
-                    view = r; clearPlan(); showTable();
+                    view = r; clearPlan(); restoreDraft(m.optJSONObject("draft")); showTable();
                     if (!waiting) net.send("atplan");
                     sound.play("shuffle");
                 });
@@ -325,6 +325,27 @@ public class MainActivity extends Activity implements Net.Listener {
     private void clearPlan() {
         slots.clear(); item = null; spirit = null; swapMode = false; slotCheck = null;
         JSONObject sp = view.optJSONObject("me").optJSONObject("spirit"); spAb = sp == null ? 0 : sp.optInt("ab");
+    }
+
+    /** Back after a dropped line: lay the cards again the way the server still has them (restoreDraft() on the web). */
+    private void restoreDraft(JSONObject d) {
+        if (d == null) return;
+        JSONArray hand = view.optJSONObject("me").optJSONArray("hand");
+        java.util.Map<Integer, JSONObject> byUid = new java.util.HashMap<>();
+        for (int i = 0; hand != null && i < hand.length(); i++) byUid.put(hand.optJSONObject(i).optInt("uid"), hand.optJSONObject(i));
+        JSONArray ds = d.optJSONArray("slots");
+        int max = view.optJSONObject("me").optInt("slots");
+        for (int k = 0; ds != null && k < ds.length() && slots.size() < max; k++) {
+            JSONObject x = ds.optJSONObject(k);
+            JSONObject c = x == null ? null : byUid.remove(x.optInt("uid"));
+            if (c == null) continue;
+            Slot s = new Slot(c); s.ab = x.optInt("ab"); s.tgt = x.optInt("tgt"); s.seal = x.optBoolean("seal");
+            slots.add(s);
+        }
+        if (!d.isNull("item")) item = byUid.remove(d.optInt("item", -1));
+        if (!d.isNull("spirit")) spirit = byUid.remove(d.optInt("spirit", -1));
+        if (d.has("spAb")) spAb = d.optInt("spAb");
+        if (!slots.isEmpty()) core.call("check", planJson(), r -> { slotCheck = r.optJSONArray("slots"); showTable(); });
     }
 
     private Set<Integer> placedUids() {

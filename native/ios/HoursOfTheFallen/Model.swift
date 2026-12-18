@@ -112,7 +112,7 @@ final class Game: ObservableObject {
     func toggleSfx() { sound.sfxOn.toggle(); sfxOn = sound.sfxOn }
 
     func newMatch(diff: Int, tutorial: Bool = false) {
-        online = false
+        online = false; waiting = false
         screen = .loading(tr("Xáo bài…", "Shuffling…"))
         sound.play("shuffle")
         let seed = Int.random(in: 1..<Int(Int32.max))
@@ -270,6 +270,23 @@ final class Game: ObservableObject {
         if net.isOpen { afterWelcome() } else { net.connect(name: playerName.trimmingCharacters(in: .whitespaces), lang: Lang.current) }
     }
 
+    /// Back after a dropped line: lay the cards again the way the server still has them (restoreDraft() on the web).
+    private func restoreDraft(_ d: [String: Any]?) {
+        guard let d, let me = view?.me else { return }
+        var byUid = Dictionary((me.hand ?? []).map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
+        func num(_ v: Any?) -> Int? { (v as? NSNumber)?.intValue }
+        var laid: [SlotPlan] = []
+        for x in (d["slots"] as? [Any]) ?? [] {
+            guard laid.count < me.slots, let x = x as? [String: Any], let uid = num(x["uid"]), let c = byUid.removeValue(forKey: uid) else { continue }
+            laid.append(SlotPlan(card: c, ab: num(x["ab"]) ?? 0, tgt: num(x["tgt"]) ?? 0, seal: x["seal"] as? Bool ?? false))
+        }
+        slots = laid
+        if let u = num(d["item"]) { item = byUid.removeValue(forKey: u) }
+        if let u = num(d["spirit"]) { spirit = byUid.removeValue(forKey: u) }
+        if let a = num(d["spAb"]) { spAb = a }
+        refreshCheck()
+    }
+
     func cancelLobby() { net.send("cancel"); lobbyStatus = ""; roomCode = ""; showTitle() }
 
     private func afterWelcome() {
@@ -321,7 +338,7 @@ final class Game: ObservableObject {
                 guard let self else { return }
                 switch r {
                 case .success(let v):
-                    self.view = v; self.clearPlan(); self.showTable()
+                    self.view = v; self.clearPlan(); self.restoreDraft(m["draft"] as? [String: Any]); self.showTable()
                     if !self.waiting { self.net.send("atplan") }
                     self.sound.play("shuffle")
                 case .failure(let e): self.error = e.error
