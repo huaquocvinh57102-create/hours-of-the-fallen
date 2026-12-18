@@ -57,4 +57,9 @@ window.CONFIG = {
   aiCaution: { value: 0.3, min: 0, max: 1, step: 0.05 },      // Siêu Khó: trọng số cho tình huống xấu nhất
   phantomHit: { value: 5, min: 0, max: 12, step: 1 },          // vòng lọc nhanh: đòn giả định của người chơi
   aiCycleValue: { value: 1.2, min: 0, max: 4, step: 0.1 },     // máy coi trọng việc thay bài trên tay bao nhiêu (điểm mỗi lá đánh ra)
+
+  // ---- Online server wake-up (máy chủ miễn phí ngủ sau 15 phút vắng người) ----
+  wakeExpectSecs: { value: 50, min: 10, max: 120, step: 5 },    // thời gian đánh thức thường gặp, để vẽ thanh tiến độ màn chờ
+  wakeGiveUpSecs: { value: 100, min: 30, max: 300, step: 10 },  // gọi mãi chừng này giây không dậy thì báo lỗi
+  wakeKeepMins: { value: 10, min: 0, max: 14, step: 1 },        // khi game đang mở, cứ chừng này phút gọi máy chủ một lần cho nó khỏi ngủ (0 = tắt)
 };

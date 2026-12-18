@@ -219,28 +219,51 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 // The server decides everything; this side shows what it is sent and sends what the player chooses.
 const NET = { on: false, ws: null, token: '', name: '', screen: 'menu', err: '', code: '', opName: '', shown: [], swapsLeft: 0,
   opReady: false, opDraft: { n: 0, item: false, spirit: false }, lastDraft: '', lastDraftAt: 0, deadlineAt: 0, opAwayUntil: 0, rematch: '',
-  bubbles: [], emoteOpen: false, pendingAction: null, joinCode: '', retry: 0, connecting: false, wakeT: 0 };
+  bubbles: [], emoteOpen: false, pendingAction: null, joinCode: '', retry: 0, connecting: false };
 const EMOTES = [tr('Chào!', "Hello!"), tr('Hay lắm!', "Well played!"), tr('Khoan đã…', "Hold on…"), tr('Ối!', "Oops!"), tr('Cảm ơn', "Thanks"), tr('Đấu hay lắm', "Good game"), tr('Hừm…', "Hmm…"), tr('Ha ha!', 'Ha ha!')];
 const serverBase = () => (window.HOTF_SERVER || (/^https?:$/.test(location.protocol) ? location.origin : '')).replace(/\/$/, '');
 function netSend(msg) { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(msg)); }
 try { NET.name = localStorage.getItem('hotf.name') || ''; NET.token = sessionStorage.getItem('hotf.token') || ''; } catch (e) {}
-// Wake the server (a free host sleeps when idle and takes up to a minute), then open the socket.
+// Wake the server. The free host sleeps after 15 idle minutes and takes about a minute to get up, so the
+// game knocks as soon as it opens, and again now and then while it stays open. By the time a player picks
+// Play online the server is usually awake. One knocking loop runs at a time; the connecting screen reads it.
+const WAKE = { state: 'idle', t0: 0, okAt: 0, run: null };
+function wakeServer() {
+  if (WAKE.run) return WAKE.run;
+  let base = ''; try { base = serverBase(); } catch (e) {}
+  if (!base) return Promise.resolve('none');
+  const t0 = performance.now();
+  if (WAKE.state !== 'awake') { WAKE.state = 'waking'; WAKE.t0 = t0; }
+  WAKE.run = (async () => {
+    for (;;) {
+      let ok = false, hard = false;
+      try { const r = await fetch(base + '/healthz', { cache: 'no-store' }); const tx = await r.text(); ok = r.ok && tx.trim() === 'hotf-ok'; hard = r.status === 404; } catch (e) {}
+      const res = ok ? 'ok' : hard ? 'hard' : performance.now() - t0 > tune.wakeGiveUpSecs * 1000 ? 'timeout' : '';
+      if (res) { WAKE.state = ok ? 'awake' : 'idle'; if (ok) WAKE.okAt = performance.now(); WAKE.run = null; return res; }
+      if (WAKE.state === 'awake') { WAKE.state = 'waking'; WAKE.t0 = t0; } // it fell asleep since the last knock
+      await new Promise(r => setTimeout(r, 2500));
+    }
+  })();
+  return WAKE.run;
+}
+// Only in a real browser tab (the online engine loads this file in Node, where there is nothing to wake).
+try {
+  if (typeof window.addEventListener === 'function' && serverBase()) {
+    wakeServer();
+    setInterval(() => { if (tune.wakeKeepMins > 0 && document.visibilityState === 'visible' && performance.now() - WAKE.okAt > tune.wakeKeepMins * 60000) wakeServer(); }, 30000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && performance.now() - WAKE.okAt > 5 * 60000) wakeServer(); });
+  }
+} catch (e) {}
 async function netConnect(then) {
   NET.pendingAction = then || NET.pendingAction;
   if (NET.ws && NET.ws.readyState === 1) { netAfterWelcome(); return; }
   if (NET.connecting) { NET.screen = 'connecting'; return; }
   const base = serverBase();
   if (!base) { NET.screen = 'error'; NET.err = tr('Chỉ chơi trực tuyến được khi mở game từ link máy chủ (không phải file tải về).', "Online play works only when the game is opened from the server link (not a downloaded file)."); return; }
-  NET.connecting = true; NET.screen = 'connecting'; NET.wakeT = 0;
-  const t0 = performance.now();
-  for (;;) {
-    let ok = false, hard = false;
-    try { const r = await fetch(base + '/healthz', { cache: 'no-store' }); const tx = await r.text(); ok = r.ok && tx.trim() === 'hotf-ok'; hard = r.status === 404; } catch (e) {}
-    if (!NET.pendingAction) { NET.connecting = false; return; }
-    if (ok) break;
-    if (hard || performance.now() - t0 > 100000) { NET.connecting = false; NET.screen = 'error'; NET.err = hard ? tr('Trang này không có máy chủ trực tuyến. Hãy mở game từ link máy chủ.', "This page has no online server. Open the game from the server link.") : tr('Không đánh thức được máy chủ. Thử lại sau ít phút.', "Could not wake the server. Try again in a few minutes."); return; }
-    await new Promise(r => setTimeout(r, 2500));
-  }
+  NET.connecting = true; NET.screen = 'connecting';
+  const res = await wakeServer();
+  if (!NET.pendingAction) { NET.connecting = false; return; }
+  if (res !== 'ok') { NET.connecting = false; NET.screen = 'error'; NET.err = res === 'hard' ? tr('Trang này không có máy chủ trực tuyến. Hãy mở game từ link máy chủ.', "This page has no online server. Open the game from the server link.") : tr('Không đánh thức được máy chủ. Thử lại sau ít phút.', "Could not wake the server. Try again in a few minutes."); return; }
   openSocket(base);
 }
 function openSocket(base) {
@@ -538,6 +561,41 @@ function onlineBack() {
   NET.screen = 'menu'; NET.err = NET.errTitle = '';
   NET.copied = NET.copyFail = false;
 }
+// How far along the wake-up is. Counted from the first knock, which may have come when the game opened.
+function wakeInfo(t) {
+  const awake = !netDemo && WAKE.state === 'awake';
+  const secs = netDemo || WAKE.state !== 'waking' ? t - NET.waitT0 : (performance.now() - WAKE.t0) / 1000;
+  const e = Math.max(0, secs), x = tune.wakeExpectSecs;
+  // Steady up to the usual wake time, then creeping on, so the bar never stands still or claims to be done.
+  const p = awake ? 1 : e < x ? .85 * e / x : .85 + .13 * (1 - Math.exp(-(e - x) / 30));
+  return { awake, secs: e, p };
+}
+// While the server gets up: a progress bar, the time so far, and a short tale that changes every few seconds.
+const WAKE_TALES = [
+  tr('Người gác cổng ngủ quên bên chiếc đồng hồ. Ta đang gõ cửa.', "The gatekeeper fell asleep beside his clock. We're knocking."),
+  tr('Lò rèn nguội cả rồi. Nhóm lửa lại phải mất một lúc.', "The forge has gone cold. Getting the fire up again takes a while."),
+  tr('Có người đang lên dây cót, từng vòng một. Kim sắp chạy rồi.', "Someone is winding the spring, one turn at a time. The hands will move soon."),
+  tr('Bảy mươi hai cái tên đang bị gọi dậy, và chẳng con quỷ nào thích bị đánh thức.', "Seventy-two names are being called awake, and not one of those demons likes it."),
+  tr('Nến trong sảnh đang được thắp lại, từng ngọn một.', "The candles in the hall are being lit again, one by one.")
+];
+function drawWakeProgress(t, cx, w) {
+  const { awake, secs, p } = wakeInfo(t);
+  const tale = awake ? tr('Cửa đã hé. Vào thôi.', "The door is open. In we go.") : WAKE_TALES[Math.floor(secs / 7) % WAKE_TALES.length];
+  const size = PHONE ? 25 : 22, lines = wrapLines(tale, w - 20, size, 'italic');
+  lines.forEach((line, i) => text(line, cx, (PHONE ? 330 : 318) + (i - (lines.length - 1) / 2) * 30, size, '#6a3a1f', 'center', 'italic'));
+  // The bar: a brass groove that fills with gilt.
+  const bw = w - 40, bx = cx - bw / 2, by = 372, bh = 16;
+  rrect(bx, by, bw, bh, 8); ctx.fillStyle = '#3a1a10'; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
+  if (p > 0) { rrect(bx + 2, by + 2, Math.max(12, (bw - 4) * p), bh - 4, 6); ctx.fillStyle = gilt; ctx.fill(); }
+  const sheen = bx + ((t * 120) % (bw + 60)) - 30;
+  if (!awake) { ctx.save(); rrect(bx + 2, by + 2, Math.max(12, (bw - 4) * p), bh - 4, 6); ctx.clip(); ctx.fillStyle = '#fff3c855'; ctx.fillRect(sheen, by, 24, bh); ctx.restore(); }
+  const n = Math.floor(secs), time = Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+  atPlate(cx, 462, 0, 1, () => {
+    oval(0, 0, 62, 62, ink, 3, '#451a12');
+    dial(62, t * .14);
+    text(time, 0, 2, 32, ivory, 'center', 'bold');
+  });
+}
 function drawOnlineScreen() {
   if (NET.waitScreen !== NET.screen || state.t < NET.waitT0) { NET.waitScreen = NET.screen; NET.waitT0 = state.t; }
   const t = state.t, sc = NET.screen, cx = 332, x = cx - 230, w = 460;
@@ -548,7 +606,8 @@ function drawOnlineScreen() {
   spaced(tr('TRỰC TUYẾN  ·  1 ĐẤU 1', "ONLINE  ·  ONE ON ONE"), cx, 84, PHONE ? 21 : 18, '#822c1c', .2, 'center', 'bold');
   const [title, note] = {
     menu: [tr('Chơi trực tuyến', "Play online")],
-    connecting: [tr('Đang kết nối', "Connecting"), tr('Máy chủ tạm nghỉ khi vắng người. Có thể mất đến một phút để khởi động lại.', "The server sleeps when idle. It can take up to a minute to wake up.")],
+    connecting: wakeInfo(t).awake ? [tr('Máy chủ đã thức', "The server is awake"), tr('Đang mở cửa vào sảnh đấu.', "Opening the doors to the hall.")]
+      : [tr('Đang đánh thức máy chủ', "Waking the server"), tr('Máy chủ ngủ khi lâu không ai vào. Gọi dậy mất chừng một phút, game không treo đâu.', "The server naps when nobody is around. Waking it takes about a minute. The game isn't stuck.")],
     queue: [tr('Đang tìm đối thủ', "Finding an opponent"), tr('Trận đấu sẽ bắt đầu ngay khi có người khác chọn Tìm trận nhanh.', "Your match will start as soon as another player chooses Quick match.")],
     wait: [tr('Đang vào phòng', "Joining the room"), tr('Đang chờ máy chủ xác nhận phòng đấu.', "Waiting for the server to confirm the room.")],
     room: [tr('Phòng đã mở', "Room open"), tr('Gửi mã hoặc đường dẫn cho bạn. Trận đấu bắt đầu khi bạn ấy vào phòng.', "Share the code or link with a friend. The match starts when they join.")],
@@ -570,7 +629,7 @@ function drawOnlineScreen() {
   } else {
     const room = sc === 'room', error = sc === 'error';
     const size = PHONE ? 28 : 25, lines = wrapLines(note, w, size);
-    const cy = room ? 252 : error ? 324 : 276;
+    const conn = sc === 'connecting', cy = room ? 252 : error ? 324 : conn ? 238 : 276;
     lines.forEach((line, i) => text(line, cx, cy + (i - (lines.length - 1) / 2) * 34, size, ink));
     if (room) {
       spaced(tr('MÃ PHÒNG', "ROOM CODE"), cx, 338, 21, '#702719', .22, 'center', 'bold');
@@ -585,7 +644,8 @@ function drawOnlineScreen() {
       if (el.value !== link) el.value = link;
       const copy = NET.copied ? tr('Đã sao chép', "Link copied") : NET.copyFail ? tr('Chọn đường dẫn để sao chép', "Select the link to copy it") : tr('Sao chép lời mời', "Copy invite link");
       plaque('copy', copy, x, 508, w, 66, () => copyInvite(link), { active: !NET.copied, size: 25 });
-    } else if (!error) {
+    } else if (conn) drawWakeProgress(t, cx, w);
+    else if (!error) {
       const elapsed = Math.max(0, Math.floor(t - NET.waitT0));
       const time = Math.floor(elapsed / 60) + ':' + String(elapsed % 60).padStart(2, '0');
       atPlate(cx, 435, 0, 1, () => {
