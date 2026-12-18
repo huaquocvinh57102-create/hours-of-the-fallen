@@ -8,7 +8,8 @@ Luật chơi và máy đối thủ không viết lại: cả hai app chạy chí
 |---|---|
 | `build-core.js` | Builds `core/build/hotf-core.js` = `core/preamble.js` + `public/config.js` + the game's script + `core/api.js`. |
 | `core/preamble.js` | A quiet stand-in page for a bare JS engine (no window, no canvas, no web helpers). Changes no rule. |
-| `core/api.js` | `HOTF.call(name, argsJson) → json`: `newMatch`, `view`, `swap`, `check`, `reveal`, `card`, `catalog`. Follows the web game's single-player turn step by step. |
+| `core/api.js` | `HOTF.call(name, argsJson) → json`: `newMatch`, `view`, `swap`, `check`, `reveal`, `card`, `catalog`, `tutorialGive`, and for online play `netStart`, `netHand`, `netResult`, `netEnd`, `netDraft`. Follows the web game's turn step by step. |
+| (both apps) | Title, guided first match, play the computer (4 levels), online play through the game's server (`server.js`: quick match, private room, rematch, reconnect), rules book, Grimoire, music and sounds from `public/assets`, reveal told line by line. |
 | `android/` | Java app, runs the bundle in QuickJS (`wang.harlon.quickjs:wrapper-android`). Gradle builds the bundle first. |
 | `ios/` | Swift app, runs the bundle in JavaScriptCore. `project.yml` for XcodeGen; a build phase writes the bundle into the app. |
 
@@ -16,6 +17,7 @@ Luật chơi và máy đối thủ không viết lại: cả hai app chạy chí
 
 ```bash
 node tests/core-check.js                      # the bundle plays whole matches in an empty JS context
+node tests/core-online-check.js               # two bundles play each other through server.js
 gradle -p native/android assembleDebug        # Android APK (needs the Android SDK, JDK 17, Node)
 cd native/ios && xcodegen && open HoursOfTheFallen.xcodeproj   # iOS (Mac, Xcode, Node)
 ```

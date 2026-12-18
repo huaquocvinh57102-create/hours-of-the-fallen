@@ -60,4 +60,4 @@ jobs:
       - name: The rules bundle is inside the app
         run: |
           APP=$(find "$RUNNER_TEMP/dd/Build/Products" -name '*.app' -maxdepth 2 | head -1)
-          ls -la "$APP/hotf-core.js" "$APP/art"
+          ls -la "$APP/hotf-core.js" "$APP/art" "$APP/music/title.mp3" "$APP/sfx/hit.mp3"

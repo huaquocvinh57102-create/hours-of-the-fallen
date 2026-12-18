@@ -21,8 +21,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.huaquocvinh.hoursofthefallen.native
         PRODUCT_NAME: Hours of the Fallen
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.2.0"
+        CURRENT_PROJECT_VERSION: "2"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Hours of the Fallen
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -33,7 +33,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
     postBuildScripts:
-      - name: Rules bundle and card art
+      - name: Rules bundle, card art, music and sounds
         basedOnDependencyAnalysis: false
         script: |
           set -e
@@ -42,3 +42,6 @@ targets:
           node "$SRCROOT/../build-core.js" "$OUT/hotf-core.js"
           mkdir -p "$OUT/art"
           cp "$SRCROOT/../../public/assets/art/"*.jpg "$OUT/art/"
+          mkdir -p "$OUT/music" "$OUT/sfx"
+          cp "$SRCROOT/../../public/assets/music/"*.mp3 "$OUT/music/"
+          cp "$SRCROOT/../../public/assets/sfx/"*.mp3 "$OUT/sfx/"

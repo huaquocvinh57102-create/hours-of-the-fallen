@@ -10,7 +10,7 @@ struct Abil: Decodable, Hashable { var n: String; var d: String; var fx: String?
 struct Cond: Decodable, Hashable { var t: String; var ok: Bool; var time: Bool? }
 struct Card: Decodable, Hashable, Identifiable {
     var uid: Int; var id: String; var kind: String; var name: String
-    var rank: String?; var tier: Int?; var lore: String?; var hours: String?; var d: String?
+    var rank: String?; var tier: Int?; var lore: String?; var tale: String?; var hours: String?; var d: String?
     var abil: [Abil]?; var timed: Bool?; var cond: [Cond]?
     // only on revealed plays
     var ab: Int?; var failed: Bool?
@@ -25,19 +25,22 @@ struct Side: Decodable {
     var hand: [Card]?; var items: [TableItem]?; var shown: [Card]?; var sealCd: Int?
 }
 struct GameView: Decodable {
-    var phase: String; var result: String?; var turn: Int; var hour: Int; var swaps: Int; var sealReady: Bool
+    var phase: String; var result: String?; var turn: Int; var hour: Int; var nextHour: Int?; var swaps: Int; var sealReady: Bool
+    var ranksNow: [String]?; var music: String?
     var me: Side; var op: Side
 }
-struct LogLine: Decodable, Hashable { var s: Int?; var title: String; var txt: String; var hp: [Int]? }
+struct LogLine: Decodable, Hashable { var s: Int?; var title: String; var txt: String; var hp: [Int]?; var sfx: String? }
 struct RevealResult: Decodable { var plays: [[Card]]; var log: [LogLine]; var turnPlayed: Int; var view: GameView }
-struct Catalog: Decodable { var lang: String; var title: String; var diff: [String]; var diffNote: [String] }
+struct RulePage: Decodable, Hashable { var title: String; var lines: [String]?; var table: [[String]]?; var steps: [String]?; var list: [[String]]? }
+struct Catalog: Decodable { var lang: String; var title: String; var diff: [String]; var diffNote: [String]; var rules: [RulePage]?; var demons: [Card]? }
 
 /// One demon laid in a slot, with the ability picked for it.
 struct SlotPlan: Identifiable { var card: Card; var ab = 0; var tgt = 0; var seal = false; var id: Int { card.uid } }
 
-enum Screen { case loading(String), title, table, reveal(RevealResult) }
+enum Screen { case loading(String), title, lobby, rules, grimoire, table, reveal(RevealResult), end(String?) }
 
-/// The whole app's state. The rules live in GameCore; this holds the player's choices and the last answers.
+/// The whole app's state. The rules live in GameCore; online, the server decides and GameCore turns its
+/// messages into the same views. This holds the player's choices and the last answers.
 final class Game: ObservableObject {
     @Published var screen: Screen = .loading("")
     @Published var catalog: Catalog?
@@ -51,11 +54,35 @@ final class Game: ObservableObject {
     @Published var checks: [Int: [Cond]] = [:]
     @Published var sealable: Set<Int> = []  // slots whose demon is out of its hour: the Seal may bind them
     @Published var error: String?
+    @Published var guide: Guide?
+    @Published var musicOn: Bool
+    @Published var sfxOn: Bool
+
+    // online: what the server last said
+    @Published var online = false
+    @Published var waiting = false
+    @Published var opReady = false
+    @Published var opName = ""
+    @Published var lobbyStatus = ""
+    @Published var roomCode = ""
+    @Published var rematch = ""
+    @Published var opAway = ""
+    @Published var deadline = Date()
+    @Published var playerName: String { didSet { UserDefaults.standard.set(playerName, forKey: "hotf.name") } }
+    private var pendingAction: String?, pendingCode: String?
+
+    let sound = Sound()
+    private let net = Net()
     private var core: GameCore?
 
     init() {
         let saved = UserDefaults.standard.string(forKey: "hotf.lang")
         Lang.current = saved ?? (Locale.preferredLanguages.first?.hasPrefix("vi") == true ? "vi" : "en")
+        playerName = UserDefaults.standard.string(forKey: "hotf.name") ?? ""
+        musicOn = UserDefaults.standard.object(forKey: "hotf.music") as? Bool ?? true
+        sfxOn = UserDefaults.standard.object(forKey: "hotf.sfx") as? Bool ?? true
+        net.onMessage = { [weak self] m in self?.netMessage(m) }
+        net.onStatus = { [weak self] s in self?.netStatus(s) }
         startCore()
     }
 
@@ -63,9 +90,16 @@ final class Game: ObservableObject {
         core = GameCore(lang: Lang.current)
         screen = .loading(tr("Đang mở sách phép…", "Opening the grimoire…"))
         core?.call("catalog", as: Catalog.self) { [weak self] r in
-            switch r { case .success(let c): self?.catalog = c; self?.screen = .title
+            switch r { case .success(let c): self?.catalog = c; self?.showTitle()
                        case .failure(let e): self?.error = e.error }
         }
+    }
+
+    func showTitle() {
+        if online { net.close(); online = false }
+        view = nil; guide = nil; waiting = false
+        sound.play(music: "title")
+        screen = .title
     }
 
     func switchLanguage() {
@@ -74,56 +108,89 @@ final class Game: ObservableObject {
         startCore()
     }
 
-    func newMatch(diff: Int) {
+    func toggleMusic() { sound.musicOn.toggle(); musicOn = sound.musicOn }
+    func toggleSfx() { sound.sfxOn.toggle(); sfxOn = sound.sfxOn }
+
+    func newMatch(diff: Int, tutorial: Bool = false) {
+        online = false
         screen = .loading(tr("Xáo bài…", "Shuffling…"))
+        sound.play("shuffle")
         let seed = Int.random(in: 1..<Int(Int32.max))
-        core?.call("newMatch", ["diff": diff, "seed": seed], as: GameView.self) { [weak self] r in
+        core?.call("newMatch", ["diff": diff, "seed": seed, "tutorial": tutorial], as: GameView.self) { [weak self] r in
             guard let self else { return }
-            switch r { case .success(let v): self.view = v; self.lastDiff = diff; self.clearPlan(); self.screen = .table
+            switch r { case .success(let v): self.view = v; self.lastDiff = diff; self.guide = tutorial ? Guide() : nil; self.clearPlan(); self.showTable()
                        case .failure(let e): self.error = e.error; self.screen = .title }
         }
     }
     var lastDiff = 1
+
+    func showTable() { sound.play(music: view?.music ?? "day"); screen = .table }
 
     func clearPlan() { slots = []; item = nil; spirit = nil; swapMode = false; checks = [:]; sealable = []; spAb = view?.me.spirit?.ab ?? 0 }
 
     var placed: Set<Int> { Set(slots.map { $0.card.uid } + [item?.uid, spirit?.uid].compactMap { $0 }) }
     var handLeft: [Card] { (view?.me.hand ?? []).filter { !placed.contains($0.uid) } }
 
+    // ---------------------------------------------------------------- the lesson
+
+    func guideNext() {
+        guard var g = guide else { return }
+        sound.play("page", volume: 0.6)
+        if !g.next() { guide = nil; return }
+        guide = g
+        if let give = g.step.give, !online {
+            core?.call("tutorialGive", ["kind": give], as: GameView.self) { [weak self] r in
+                if case .success(let v) = r { self?.view = v; self?.refreshCheck() }
+            }
+        }
+    }
+    func guideCheck(_ happened: Guide.Wait) { if let g = guide, g.step.wait == happened { guideNext() } }
+    func skipGuide() { guide = nil }
+
+    // ---------------------------------------------------------------- laying cards
+
     func tapHand(_ c: Card) {
-        guard let v = view else { return }
+        guard let v = view, !waiting else { return }
         if swapMode {
+            sound.play("shuffle", volume: 0.6)
+            if online { net.send(["t": "swap", "uid": c.uid]); return }  // the server swaps it and sends the new hand
             core?.call("swap", ["uid": c.uid], as: GameView.self) { [weak self] r in
                 guard let self else { return }
                 if case .success(let nv) = r { self.view = nv; if nv.swaps <= 0 { self.swapMode = false } }
             }
             return
         }
+        sound.play("place", volume: 0.7)
         switch c.kind {
         case "item": item = c
         case "spirit": spirit = c; spAb = 0
         default:
             guard slots.count < v.me.slots else { error = tr("Hết ô quỷ. Bấm giữ một lá trên bàn để rút về.", "No free demon slot. Press and hold a card on the table to take it back."); return }
             slots.append(SlotPlan(card: c)); refreshCheck()
+            guideCheck(.placed)
         }
     }
 
     func cycleAbility(_ k: Int) {
-        guard k < slots.count, let abil = slots[k].card.abil, let v = view else { return }
+        guard !waiting, k < slots.count, let abil = slots[k].card.abil, let v = view else { return }
         var s = slots[k]
         if abil[s.ab].targeted == true && s.tgt + 1 < v.op.slots { s.tgt += 1 } else { s.ab = (s.ab + 1) % abil.count; s.tgt = 0 }
         slots[k] = s; refreshCheck()
     }
 
-    func takeBack(_ k: Int) { guard k < slots.count else { return }; slots.remove(at: k); refreshCheck() }
+    func takeBack(_ k: Int) { guard !waiting, k < slots.count else { return }; slots.remove(at: k); refreshCheck() }
 
     func toggleSeal(_ k: Int) {
+        guard !waiting, k < slots.count else { return }
         let on = !slots[k].seal
         for i in slots.indices { slots[i].seal = false }
-        slots[k].seal = on; refreshCheck()
+        slots[k].seal = on
+        if on { sound.play("bell", volume: 0.5) }
+        refreshCheck()
     }
 
     func cycleSpiritAbility() {
+        guard !waiting else { return }
         let n = spirit?.abil?.count ?? view?.me.spirit?.abil.count ?? 1
         spAb = (spAb + 1) % max(1, n)
     }
@@ -147,16 +214,143 @@ final class Game: ObservableObject {
     }
 
     func reveal() {
+        if online {
+            core?.call("netDraft", plan) { [weak self] data in
+                guard let self else { return }
+                guard let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], d["error"] == nil else {
+                    self.error = String(data: data, encoding: .utf8); return
+                }
+                self.net.send(["t": "ready", "d": d])
+                self.waiting = true; self.swapMode = false
+                self.sound.play("reveal", volume: 0.6)
+            }
+            return
+        }
         screen = .loading(tr("Lật bài…", "Revealing…"))
         core?.call("reveal", plan, as: RevealResult.self) { [weak self] r in
             guard let self else { return }
-            switch r { case .success(let res): self.view = res.view; self.screen = .reveal(res)
+            switch r { case .success(let res): self.view = res.view; self.sound.play("reveal"); self.screen = .reveal(res)
                        case .failure(let e): self.error = e.error; self.screen = .table }
         }
     }
 
-    func nextTurn() { clearPlan(); screen = .table }
-    func leave() { view = nil; screen = .title }
+    func nextTurn() {
+        clearPlan(); showTable()
+        sound.play("bell", volume: 0.5)
+        if online { net.send("atplan") }
+        guideCheck(.revealed)
+    }
+
+    func leave() {
+        if online { net.send("surrender") }
+        showTitle()
+    }
+
+    // ---------------------------------------------------------------- online
+
+    func showLobby() {
+        online = true; view = nil
+        sound.play(music: "title")
+        screen = .lobby
+    }
+
+    func go(_ action: String, code: String? = nil) {
+        pendingAction = action; pendingCode = code
+        if net.isOpen { afterWelcome() } else { net.connect(name: playerName.trimmingCharacters(in: .whitespaces), lang: Lang.current) }
+    }
+
+    func cancelLobby() { net.send("cancel"); lobbyStatus = ""; roomCode = ""; showTitle() }
+
+    private func afterWelcome() {
+        guard let a = pendingAction else { return }
+        pendingAction = nil
+        var m: [String: Any] = ["t": a]
+        if a == "join" { m["code"] = pendingCode ?? "" }
+        net.send(m)
+        lobbyStatus = a == "quick" ? tr("Đang chờ người chơi khác…", "Waiting for another player…")
+            : a == "create" ? tr("Đang tạo phòng…", "Making the room…") : tr("Đang vào phòng…", "Joining the room…")
+        roomCode = ""
+    }
+
+    private func netStatus(_ s: String) {
+        guard online else { return }
+        switch s {
+        case "waking": lobbyStatus = tr("Đang đánh thức máy chủ, có khi mất một phút…", "Waking the server; this can take a minute…")
+        case "error": lobbyStatus = tr("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.", "Couldn't reach the server. Check your connection and try again.")
+        case "lost": if view != nil { opAway = tr("Mất kết nối, đang nối lại…", "Connection lost, reconnecting…") }
+        case "open": if opAway == tr("Mất kết nối, đang nối lại…", "Connection lost, reconnecting…") { opAway = "" }
+        default: break
+        }
+    }
+
+    private func netMessage(_ m: [String: Any]) {
+        guard online else { return }
+        let t = m["t"] as? String ?? ""
+        func ms(_ k: String) -> Double { (m[k] as? NSNumber)?.doubleValue ?? 0 }
+        switch t {
+        case "welcome": if (m["inMatch"] as? Bool) != true { afterWelcome() }
+        case "queued": lobbyStatus = tr("Đang chờ người chơi khác…", "Waiting for another player…")
+        case "room":
+            roomCode = m["code"] as? String ?? ""
+            lobbyStatus = tr("Gửi mã này cho bạn bè và chờ họ vào.", "Send this code to a friend and wait for them to join.")
+        case "error": lobbyStatus = m["msg"] as? String ?? ""; if view != nil { error = lobbyStatus }
+        case "start", "resume":
+            opName = m["opName"] as? String ?? ""
+            waiting = m["ready"] as? Bool ?? false; opReady = m["opReady"] as? Bool ?? false; rematch = ""; opAway = ""
+            deadline = Date().addingTimeInterval(m["deadlineMs"] != nil ? ms("deadlineMs") / 1000 : (m["turnSecs"] != nil ? ms("turnSecs") : 90))
+            lobbyStatus = ""; roomCode = ""
+            core?.call("netStart", m, as: GameView.self) { [weak self] r in
+                guard let self else { return }
+                switch r {
+                case .success(let v):
+                    self.view = v; self.clearPlan(); self.showTable()
+                    if !self.waiting { self.net.send("atplan") }
+                    self.sound.play("shuffle")
+                case .failure(let e): self.error = e.error
+                }
+            }
+        case "hand":
+            core?.call("netHand", m, as: GameView.self) { [weak self] r in
+                if case .success(let v) = r { self?.view = v; if v.swaps <= 0 { self?.swapMode = false } }
+            }
+        case "deadline": deadline = Date().addingTimeInterval(ms("ms") / 1000)
+        case "opready": opReady = true
+        case "timeup": waiting = true; error = tr("Hết giờ: bài trên bàn được lật như đang để.", "Time's up: your cards are revealed as they lie.")
+        case "opaway": opAway = tr("Đối thủ mất kết nối, đang chờ họ quay lại…", "Your opponent dropped out; waiting for them to come back…")
+        case "opback": opAway = ""
+        case "result":
+            let secs = m["turnSecs"] != nil ? ms("turnSecs") : 90
+            core?.call("netResult", m, as: RevealResult.self) { [weak self] r in
+                guard let self else { return }
+                switch r {
+                case .success(let res):
+                    self.waiting = false; self.opReady = false
+                    self.deadline = Date().addingTimeInterval(secs)
+                    self.view = res.view; self.sound.play("reveal"); self.screen = .reveal(res)
+                case .failure(let e): self.error = e.error
+                }
+            }
+        case "end":
+            let why = m["reason"] as? String == "surrender" ? tr("Một bên đã bỏ cuộc.", "One side gave up.") : tr("Một bên đã rời trận quá lâu.", "One side was gone too long.")
+            core?.call("netEnd", m, as: GameView.self) { [weak self] r in
+                guard let self else { return }
+                if case .success(let v) = r { self.view = v; self.showEnd(why) }
+            }
+        case "rematch":
+            let st = m["state"] as? String
+            rematch = st == "waiting" ? tr("Đang chờ đối thủ đồng ý đấu lại…", "Waiting for your opponent to agree…")
+                : st == "opwants" ? tr("Đối thủ muốn đấu lại.", "Your opponent wants a rematch.") : tr("Đối thủ đã rời đi.", "Your opponent has left.")
+        default: break
+        }
+    }
+
+    func askRematch() { net.send("rematch") }
+
+    func showEnd(_ why: String?) {
+        let r = view?.result
+        sound.play(r == "win" ? "win" : "lose")
+        screen = .end(why)
+    }
 }
 
 enum Ink {

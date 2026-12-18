@@ -19,6 +19,8 @@ tasks.register('hotfAssets') {
         out.mkdirs()
         project.exec { commandLine 'node', new File(repoRoot, 'native/build-core.js').path, new File(out, 'hotf-core.js').path }
         project.copy { from new File(repoRoot, 'public/assets/art'); into new File(out, 'art') }
+        project.copy { from new File(repoRoot, 'public/assets/music'); into new File(out, 'music') }
+        project.copy { from new File(repoRoot, 'public/assets/sfx'); into new File(out, 'sfx') }
     }
 }
 
@@ -30,8 +32,8 @@ android {
         applicationId 'com.huaquocvinh.hoursofthefallen'
         minSdk 24
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0'
+        versionCode 2
+        versionName '0.2.0'
     }
 
     sourceSets {
@@ -54,4 +56,5 @@ tasks.named('preBuild') { dependsOn 'hotfAssets' }
 
 dependencies {
     implementation 'wang.harlon.quickjs:wrapper-android:3.2.3'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0' // online play: the WebSocket to the game's server
 }
