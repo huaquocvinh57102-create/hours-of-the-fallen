@@ -5,14 +5,14 @@
 // Every call takes and returns plain JSON strings, so Swift (JavaScriptCore) and Java (JS sandbox)
 // talk to it the same way: HOTF.call(name, argsJson) -> resultJson.
 const HOTF = (() => {
-  let G = null, ai = null, swaps = 0, shown = new Set(), result = null, turnPlayed = 0;
+  let G = null, ai = null, swaps = 0, shown = new Set(), result = null, turnPlayed = 0, online = false;
 
   const abilInfo = a => ({ n: a.n, d: a.d, fx: a.fx, ph: a.ph, targeted: TARGETED.has(a.fx) });
   function cardInfo(c, s, ally) {
     const k = cardKind(c), out = { uid: c.uid, id: c.id, kind: k };
     if (k === 'demon') {
       const def = D[c.id];
-      Object.assign(out, { name: def.name, rank: def.rank, tier: def.tier, lore: def.lore, hours: WINDOWS[def.win].t,
+      Object.assign(out, { name: def.name, rank: def.rank, tier: def.tier, lore: def.lore, tale: TALES[c.id] || null, hours: WINDOWS[def.win].t,
         abil: def.abil.map(abilInfo), timed: hasTimeCond(def) });
       if (s !== undefined) out.cond = condList(G, s, c.id, ally === undefined ? 'any' : ally).map(x => ({ t: x.t, ok: !!x.ok, time: !!x.time }));
     } else if (k === 'spirit') {
@@ -36,10 +36,32 @@ const HOTF = (() => {
     }
     return o;
   }
+  const RANKS = [{ win: 'king', name: tr('Vua', 'King') }, { win: 'duke', name: tr('Công tước', 'Duke') }, { win: 'pres', name: tr('Chủ tịch', 'President') },
+    { win: 'marq', name: tr('Hầu tước', 'Marquis') }, { win: 'knight', name: tr('Hiệp sĩ', 'Knight') }];
+  // The sound the web game plays for a line of the reveal (SFX.effect), as a file name in assets/sfx.
+  function sfxOf(e) {
+    const kind = e.kind, fx = e.fx;
+    if (kind === 'backlash' || fx === 'backlash') return 'backlash';
+    if (fx === 'shatter') return 'glass';
+    if (kind === 'hit' || fx === 'hit' || fx === 'pierce' || fx === 'smash' || fx === 'bleed') return 'hit';
+    if (kind === 'heal') return 'heal';
+    if (kind === 'shield') return 'shield';
+    if (kind === 'spirit' || fx === 'spirit') return 'spirit';
+    if (kind === 'seal') return 'bell';
+    if (CURSE_FX.has(fx)) return 'curse';
+    return 'place';
+  }
+  const logOut = e => ({ s: e.s, title: e.title, txt: e.txt, kind: e.kind, fx: e.fx, hp: e.hp, sfx: sfxOf(e) });
+
   function view() {
     if (!G) return { phase: 'none' };
-    return { phase: result ? 'end' : 'plan', result, turn: G.turn, hour: G.hour, diff: G.diff, deck: G.p[0].deck.length,
-      swaps, sealReady: (G.p[0].sealCd || 0) <= 0, me: side(0, true), op: side(1, false) };
+    const h = G.hour, low = Math.min(G.p[0].hp, G.p[1].hp) <= tune.musicLowHp, night = !(h >= 6 && h < 18);
+    return { phase: result ? 'end' : 'plan', result, online, turn: G.turn, hour: h, nextHour: (h + tune.hourStep) % 24, night, diff: G.diff,
+      deck: G.p[0].deck.length, swaps, sealReady: (G.p[0].sealCd || 0) <= 0, maxSwaps: tune.swapsPerTurn,
+      // which ranks may be called now (the clock of hours), and the music the web game would play
+      ranksNow: RANKS.filter(r => WINDOWS[r.win].f(h)).map(r => r.name),
+      music: low || WINDOWS.king.f(h) ? 'kings' : night ? 'night' : 'day',
+      me: side(0, true), op: side(1, false) };
   }
 
   // startPlan(), the single-player branch: what the player may see this turn, then the machine plans.
@@ -66,15 +88,20 @@ const HOTF = (() => {
     const diff = Math.max(0, Math.min(3, a.diff | 0));
     seed = (a.seed | 0) || 1;
     aiSeed = seed ^ 0x5bd1e995;
-    G = newGame(diff); result = null; turnPlayed = 0;
+    G = newGame(diff); result = null; turnPlayed = 0; online = false;
+    if (a.tutorial) give('now'); // the first lesson starts with a demon the player can call at once
     beginPlan();
     return view();
   }
 
+  // The tutorial's tutGive(): make sure the hand holds a card the lesson needs ('now' or 'seal').
+  function give(kind) { const keep = state; state = { G }; try { tutGive(kind); } finally { state = keep; } }
+  function tutorialGive(a) { if (!G || online) return { error: 'no match' }; give(a.kind === 'seal' ? 'seal' : 'now'); return view(); }
+
   const handCard = uid => G.p[0].hand.find(c => c.uid === uid);
   function swap(a) {
     const P = G.p[0], c = handCard(a.uid);
-    if (!G || result || !c || swaps <= 0) return { error: 'swap' };
+    if (!G || result || online || !c || swaps <= 0) return { error: 'swap' };
     P.hand.splice(P.hand.indexOf(c), 1); intoDeck(P, c, rng); drawCards(P, 1); swaps--;
     return view();
   }
@@ -124,7 +151,7 @@ const HOTF = (() => {
 
   // doReveal(), then the rest of the turn (nextEffect's end of turn, finishTurn), then the next plan.
   function reveal(a) {
-    if (!G || result) return { error: 'no match' };
+    if (!G || result || online) return { error: 'no match' };
     let pl; try { pl = readPlan(a); } catch (e) { return { error: String(e.message) }; }
     const me = G.p[0], op = G.p[1];
     for (const c of [...pl.slots.map(x => x.card), pl.item, pl.spirit]) if (c) me.hand.splice(me.hand.indexOf(c), 1);
@@ -143,14 +170,35 @@ const HOTF = (() => {
     if (me.hp > 0 && op.hp > 0) endTurn(G, plays, rng, endLog);
     if (me.hp <= 0 || op.hp <= 0) result = me.hp <= 0 && op.hp <= 0 ? 'draw' : op.hp <= 0 ? 'win' : 'lose';
     else beginPlan();
-    return { plays: revealed, log: log.concat(endLog), turnPlayed, view: view() };
+    return { plays: revealed, log: log.concat(endLog).map(logOut), turnPlayed, view: view() };
   }
 
+  // ---- Online: the server holds the match; these turn its messages into the same views.
+  // (applyView() and onlineResult() in the web game.) The server sends a side's own view only.
+  function netApply(v) { G = G || { diff: -1, phase: 'plan', log: [] }; G.hour = v.hour; G.turn = v.turn; G.p = [viewPlayer(v.me), viewPlayer(v.op)]; shown = new Set(v.shown || []); }
+  function netStart(a) { G = null; netApply(a.view); online = true; result = null; swaps = a.swapsLeft ?? tune.swapsPerTurn; return view(); }
+  function netHand(a) { const P = G.p[0]; P.hand = a.hand; P.deck = Array.from({ length: a.deck }, (_, i) => ({ uid: -1000 - i, id: '?' })); swaps = a.swapsLeft; return view(); }
+  function netResult(a) {
+    turnPlayed = G.turn;
+    const plays = a.plays.map(p => p.map(x => ({ ...cardInfo(x.card), ab: x.ab, tgt: x.tgt, seal: !!x.seal, failed: !!x.failed, cancelled: !!x.cancelled, bounced: !!x.bounced })));
+    netApply(a.next); swaps = a.swapsLeft ?? tune.swapsPerTurn;
+    if (a.over) result = a.over;
+    return { plays, log: a.log.concat(a.endLog || []).map(logOut), turnPlayed, view: view() };
+  }
+  function netEnd(a) { result = a.result === 'win' ? 'win' : a.result === 'draw' ? 'draw' : 'lose'; return view(); }
+  // What the server reads from a player: the plan, already checked against the hand.
+  function netDraft(a) { let pl; try { pl = readPlan(a); } catch (e) { return { error: String(e.message) }; }
+    const can = withPlanOut(pl, () => sealable(pl));
+    return { slots: pl.slots.map((x, i) => ({ uid: x.card.uid, ab: x.ab, tgt: x.tgt, seal: x.seal && can[i] })), item: pl.item ? pl.item.uid : null, spirit: pl.spirit ? pl.spirit.uid : null, spAb: pl.spAb }; }
+
   const card = a => { const c = { uid: 0, id: a.id }; return D[a.id] || ITEMS[a.id] || isSpiritCard(c) ? cardInfo(c) : { error: 'card' }; };
-  const catalog = () => ({ lang: LANG, demons: DEMON_IDS.map(id => cardInfo({ uid: 0, id })), items: ITEM_IDS.map(id => cardInfo({ uid: 0, id })),
+  // The rules book (RULE_PAGES), worded for touch like the web game's phone mode.
+  const touch = t => PHONE_WORDS.reduce((x, [a, b]) => x.replace(a, b), String(t)).replace(/\s*\((nút|Swap button)[^)]*\)/g, '');
+  const rules = () => RULE_PAGES.map(pg => ({ title: pg.title, lines: (pg.lines || []).map(touch), table: pg.table || null, steps: pg.steps || null, list: pg.list || null }));
+  const catalog = () => ({ lang: LANG, rules: rules(), demons: DEMON_IDS.map(id => cardInfo({ uid: 0, id })), items: ITEM_IDS.map(id => cardInfo({ uid: 0, id })),
     spirits: SPIRIT_IDS.map(id => cardInfo({ uid: 0, id: 'sp_' + id })), diff: DIFF, diffNote: DIFF_NOTE, title: TITLE });
 
-  const API = { newMatch, view, swap, check, reveal, card, catalog };
+  const API = { newMatch, view, swap, check, reveal, card, catalog, tutorialGive, netStart, netHand, netResult, netEnd, netDraft };
   return {
     call(name, argsJson) {
       try {
