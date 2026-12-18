@@ -241,7 +241,7 @@ function wakeServer() {
       const res = ok ? 'ok' : hard ? 'hard' : performance.now() - t0 > tune.wakeGiveUpSecs * 1000 ? 'timeout' : '';
       if (res) { WAKE.state = ok ? 'awake' : 'idle'; if (ok) WAKE.okAt = performance.now(); WAKE.run = null; return res; }
       if (WAKE.state === 'awake') { WAKE.state = 'waking'; WAKE.t0 = t0; } // it fell asleep since the last knock
-      await new Promise(r => setTimeout(r, 2500));
+      await new Promise(r => setTimeout(r, tune.wakeKnockSecs * 1000));
     }
   })();
   return WAKE.run;
@@ -250,8 +250,8 @@ function wakeServer() {
 try {
   if (typeof window.addEventListener === 'function' && serverBase()) {
     wakeServer();
-    setInterval(() => { if (tune.wakeKeepMins > 0 && document.visibilityState === 'visible' && performance.now() - WAKE.okAt > tune.wakeKeepMins * 60000) wakeServer(); }, 30000);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && performance.now() - WAKE.okAt > 5 * 60000) wakeServer(); });
+    setInterval(() => { if (tune.wakeKeepMins > 0 && document.visibilityState === 'visible' && performance.now() - WAKE.okAt > tune.wakeKeepMins * 60000) wakeServer(); }, tune.wakeTickSecs * 1000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && performance.now() - WAKE.okAt > tune.wakeReturnMins * 60000) wakeServer(); });
   }
 } catch (e) {}
 async function netConnect(then) {

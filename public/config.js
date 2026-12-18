@@ -62,4 +62,7 @@ window.CONFIG = {
   wakeExpectSecs: { value: 50, min: 10, max: 120, step: 5 },    // thời gian đánh thức thường gặp, để vẽ thanh tiến độ màn chờ
   wakeGiveUpSecs: { value: 100, min: 30, max: 300, step: 10 },  // gọi mãi chừng này giây không dậy thì báo lỗi
   wakeKeepMins: { value: 10, min: 0, max: 14, step: 1 },        // khi game đang mở, cứ chừng này phút gọi máy chủ một lần cho nó khỏi ngủ (0 = tắt)
+  wakeTickSecs: { value: 30, min: 5, max: 120, step: 5 },       // cứ chừng này giây xem đã đến lúc gọi máy chủ lần nữa chưa (đọc lúc mở game)
+  wakeReturnMins: { value: 5, min: 1, max: 14, step: 1 },       // quay lại tab sau chừng này phút trở lên thì gọi máy chủ ngay
+  wakeKnockSecs: { value: 2.5, min: 1, max: 10, step: 0.5 },    // máy chủ chưa dậy: chờ chừng này giây rồi gọi lại
 };
