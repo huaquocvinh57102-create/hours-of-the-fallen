@@ -4094,7 +4094,7 @@ const PHONE_WORDS = [
   [/Bấm phím hoặc chạm/g, 'Chạm'], [/Click/g, 'Tap'], [/click/g, 'tap'], [/Bấm/g, 'Chạm'], [/bấm/g, 'chạm'],
 ];
 const phoneWords = (s) => (PHONE && s ? PHONE_WORDS.reduce((t, [a, b]) => t.replace(a, b), String(s)) : s);
-const CAN_FULLSCREEN = typeof document !== 'undefined' && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+const CAN_FULLSCREEN = typeof document !== 'undefined' && !window.HOTF_APP && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
 function button(id, label, x, y, w, h, fn, o = {}) {
   label = noKeys(label);
   const hov = mouse.x >= x && mouse.x <= x + w && mouse.y >= y && mouse.y <= y + h;
