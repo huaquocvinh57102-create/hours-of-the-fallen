@@ -1917,7 +1917,10 @@ function strikeTrail(f,p) {
 function woundWave(f,p) {
   const color=f.c==='#ffffff'?gilt:'#e97643';
   const dir=f.p.y<360?1:-1;
-  ctx.save();ctx.scale(1,dir);
+  ctx.save();
+  // Leave the hour dial (drawClock 137,300 r120) readable: the wound burst goes around it.
+  ctx.beginPath();ctx.rect(-W*2,-H*2,W*4,H*4);ctx.arc(137-f.p.x,300-f.p.y,132,0,Math.PI*2);ctx.clip('evenodd');
+  ctx.scale(1,dir);
   const size=(.5+Math.min(1,p*6)*.65)*Math.min(1.6,f.r/160);
   atPlate(12,22,0,size,()=>{
     sunburst(195,color,p*.3,27);
