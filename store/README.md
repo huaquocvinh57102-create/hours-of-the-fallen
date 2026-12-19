@@ -101,4 +101,5 @@ ASC_ISSUER_ID=...
 ## Ảnh
 
 - `play/images/`: chụp từ điện thoại thật, cắt còn 720×1440. Ảnh bìa dựng từ `feature-graphic.html`.
+- Ảnh có chữ `promo` trong tên: ảnh giới thiệu có tiêu đề, dựng từ `promo.html` với cảnh chụp trong game, xếp trước các ảnh khác trên store.
 - `ios/screenshots/`: chụp gói web của app (`app/www`) trong Chromium ở cỡ iPhone 6.9" và iPad 13". Nên thay bằng ảnh chụp từ TestFlight.

@@ -29,8 +29,9 @@ function lint() {
   want('play/images/icon-512.png', '512x512');
   for (const l of LANGS) {
     want(`play/images/${l}/feature-graphic.png`, '1024x500');
-    for (const f of shots(l)) want(f, '720x1440');
-    for (const f of fs.readdirSync(path.join(HERE, 'ios/screenshots', l))) want(`ios/screenshots/${l}/${f}`, f.startsWith('ipad') ? '2752x2064' : '2868x1320');
+    if (shots(l).length > 8) { bad++; console.log('BAD', l, 'Google Play takes 8 phone screenshots at most'); }
+    for (const f of shots(l)) want(f, f.includes('promo') ? '1080x1920' : '720x1440');
+    for (const f of fs.readdirSync(path.join(HERE, 'ios/screenshots', l)).filter(f => f.endsWith('.png'))) want(`ios/screenshots/${l}/${f}`, f.startsWith('ipad') ? '2752x2064' : '2868x1320');
   }
   if (bad) throw new Error(bad + ' problem(s)');
 }
