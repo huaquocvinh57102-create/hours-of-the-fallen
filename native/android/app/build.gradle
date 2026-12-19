@@ -8,6 +8,12 @@ plugins {
 def repoRoot = rootProject.projectDir.parentFile.parentFile
 def genAssets = layout.buildDirectory.dir('generated/hotf-assets')
 
+// The upload key for Google Play. native/android/keystore.properties (never committed) holds storeFile,
+// storePassword, keyAlias and keyPassword. Without it a release build still works, but comes out unsigned.
+def keyFile = rootProject.file('keystore.properties')
+def keyProps = new Properties()
+if (keyFile.exists()) keyFile.withInputStream { keyProps.load(it) }
+
 // Build the rules bundle and copy the card art before every build.
 tasks.register('hotfAssets') {
     inputs.dir(new File(repoRoot, 'public'))
@@ -28,22 +34,34 @@ tasks.register('hotfAssets') {
 
 android {
     namespace 'com.huaquocvinh.hoursofthefallen'
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         applicationId 'com.huaquocvinh.hoursofthefallen'
         minSdk 24
-        targetSdk 35
-        versionCode 3
-        versionName '0.3.0'
+        targetSdk 36 // Google Play takes new apps only from API 36 since 31 August 2026
+        versionCode 4 // raise before every upload to Play, which refuses a number it has seen
+        versionName '1.0.0'
     }
 
     sourceSets {
         main { assets.srcDirs += [genAssets] }
     }
 
+    signingConfigs {
+        if (keyFile.exists()) {
+            release {
+                storeFile file(keyProps['storeFile'])
+                storePassword keyProps['storePassword']
+                keyAlias keyProps['keyAlias']
+                keyPassword keyProps['keyPassword']
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (keyFile.exists()) signingConfig signingConfigs.release
             minifyEnabled false
         }
     }

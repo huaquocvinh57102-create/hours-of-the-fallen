@@ -1,0 +1,10 @@
+Hours of the Fallen is a turn-based card game. There is no account, no sign-in, no purchase and no advertising, so no demo login is needed.
+
+How to try it:
+1. "Learn to play" starts a guided first match. It works without a connection.
+2. "Play vs. computer" starts a full match at one of four levels, also without a connection.
+3. "Play online" needs a second player. To test it alone, choose "Create a private room" on the iPhone and open https://hours-of-the-fallen.onrender.com in a desktop browser, choose "Play online", and join with the six-character code. The first connection can take about a minute while the server wakes up.
+
+The game and all its art, rules and sounds are inside the app; nothing is downloaded to play. Only online matches use the network, through our own server, which keeps the typed nickname, room code and moves in memory while the match runs and stores nothing afterwards. There is no chat: players can only send a few preset expressions.
+
+The theme comes from the Ars Goetia, a 17th-century book of folklore. The card art is drawn in the style of old engravings, with no blood or gore.

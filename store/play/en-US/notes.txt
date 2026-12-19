@@ -1,0 +1,1 @@
+First release: play the computer at four levels, play online, a guided first match, and a Grimoire of all 72 demons.

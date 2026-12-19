@@ -165,7 +165,7 @@ function startMatch(a, b) {
   matches.set(m.id, m);
   [a, b].forEach((p, s) => { p.match = m; p.side = s; p.awayAt = null; });
   for (const s of [0, 1]) send(m.players[s], { t: 'start', view: viewOf(m, s), opName: m.players[1 - s].name, swapsLeft: m.swaps[s], turnSecs: TURN_SECS });
-  console.log(`match ${m.id.slice(0, 8)}: ${a.name} vs ${b.name}`);
+  console.log(`match ${m.id.slice(0, 8)} started`); // no player names: the privacy page says they are never stored
 }
 function endByForfeit(m, loserSide, reason) {
   if (m.phase === 'over') return;

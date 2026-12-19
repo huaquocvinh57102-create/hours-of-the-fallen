@@ -777,7 +777,7 @@ public class MainActivity extends Activity implements Net.Listener {
         ScrollView sv = new ScrollView(this);
         sv.addView(col);
         sound.play("page", 0.5f);
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog)
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle(c.optString("name")).setView(sv).setPositiveButton(tr("Đóng", "Close"), null).show();
     }
 
