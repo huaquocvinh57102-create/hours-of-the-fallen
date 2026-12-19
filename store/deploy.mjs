@@ -103,11 +103,16 @@ async function ios(cmd) {
   };
   const info = (await api('GET', `/apps/${app.id}/appInfos`)).data.find(i => !['READY_FOR_DISTRIBUTION', 'READY_FOR_SALE', 'REPLACED_WITH_NEW_INFO'].includes(i.attributes.state ?? i.attributes.appStoreState));
   if (!info) throw new Error('No app information can be edited now.');
-  const infoLocs = (await api('GET', `/appInfos/${info.id}/appInfoLocalizations`)).data, verLocs = (await api('GET', `/appStoreVersions/${v.id}/appStoreVersionLocalizations`)).data;
+  const infoLocs = (await api('GET', `/appInfos/${info.id}/appInfoLocalizations`)).data;
   const site = 'https://hours-of-the-fallen.onrender.com';
   for (const l of LANGS) {
     const t = n => read(`ios/${l}/${n}.txt`);
     await save('appInfoLocalizations', infoLocs, { appInfo: { data: { type: 'appInfos', id: info.id } } }, l, { name: t('name'), subtitle: t('subtitle'), privacyPolicyUrl: site + '/privacy.html' });
+  }
+  // read only now: Apple adds a language to the version by itself when the app information gets it
+  const verLocs = (await api('GET', `/appStoreVersions/${v.id}/appStoreVersionLocalizations`)).data;
+  for (const l of LANGS) {
+    const t = n => read(`ios/${l}/${n}.txt`);
     await save('appStoreVersionLocalizations', verLocs, { appStoreVersion: { data: { type: 'appStoreVersions', id: v.id } } }, l, { description: t('description'), keywords: t('keywords'), promotionalText: t('promotional'), supportUrl: 'https://alexandervandorthetoilet.itch.io/hours-of-the-fallen' });
     console.log(l, 'texts saved');
   }
