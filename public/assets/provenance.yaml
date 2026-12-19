@@ -318,3 +318,14 @@
   source: {flow: "Hours of the Fallen - SFX", generation: "xtOd9HMygofbPc6NcqVH"}
   date: 2026-12-16
   ships: true
+# native/cards/: the native apps' card faces (93 files: 72 demons, 4 items, 8 familiars × vi/en, the card back).
+# Each is the web game's own drawCard() output, rendered by native/render-cards.js in headless Chromium; the
+# Kings and items carry their paintings from assets/art/ (see those entries), the rest are drawn by code.
+# One entry stands for all 93; re-render with `node native/render-cards.js`.
+- path: ../native/cards/bael.jpg
+  origin: code
+  tool: "native/render-cards.js (Playwright + Chromium) calling drawCard() from public/index.html"
+  model: "claude-opus-5-5"
+  source: {product: "Hours of the Fallen card frames and sigils; paintings from assets/art/"}
+  date: 2026-12-19
+  ships: true

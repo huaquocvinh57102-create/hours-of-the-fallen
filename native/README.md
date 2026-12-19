@@ -10,6 +10,7 @@ Luật chơi và máy đối thủ không viết lại: cả hai app chạy chí
 | `core/preamble.js` | A quiet stand-in page for a bare JS engine (no window, no canvas, no web helpers). Changes no rule. |
 | `core/api.js` | `HOTF.call(name, argsJson) → json`: `newMatch`, `view`, `swap`, `check`, `reveal`, `card`, `catalog`, `tutorialGive`, and for online play `netStart`, `netHand`, `netResult`, `netEnd`, `netDraft`. Follows the web game's turn step by step. |
 | (both apps) | Title, guided first match, play the computer (4 levels), online play through the game's server (`server.js`: quick match, private room, rematch, reconnect), rules book, Grimoire, music and sounds from `public/assets`, reveal told line by line. |
+| `render-cards.js`, `cards/` | Every card face drawn by the web game's own `drawCard` (headless Chromium), saved as JPEG for both apps. Run `node native/render-cards.js` after changing how cards look or adding art; `tests/core-check.js` fails if a face is missing. |
 | `android/` | Java app, runs the bundle in QuickJS (`wang.harlon.quickjs:wrapper-android`). Gradle builds the bundle first. |
 | `ios/` | Swift app, runs the bundle in JavaScriptCore. `project.yml` for XcodeGen; a build phase writes the bundle into the app. |
 

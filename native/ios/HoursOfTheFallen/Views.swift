@@ -85,7 +85,7 @@ struct CardDetail: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    if let img = artImage(card.id) { Image(uiImage: img).resizable().scaledToFit().frame(maxHeight: 260).frame(maxWidth: .infinity) }
+                    if let img = cardFace(card) ?? artImage(card.id) { Image(uiImage: img).resizable().scaledToFit().frame(maxHeight: 300).frame(maxWidth: .infinity) }
                     if let r = card.rank { serif("\(r) · \(card.hours ?? "")", 14, Ink.dim) }
                     if let l = card.lore { serif(l) }
                     if let d = card.d { serif(d) }
@@ -166,10 +166,11 @@ struct GrimoireView: View {
                 serif(tr("Sách Grimoire", "The Grimoire"), 24, Ink.gold)
                 serif(tr("Chạm một con quỷ để đọc chuyện về nó.", "Tap a demon to read its tale."), 14, Ink.dim)
                 Button(tr("Về màn đầu", "Back to the title")) { game.showTitle() }.buttonStyle(Pill())
-                ForEach(game.catalog?.demons ?? [], id: \.identity) { c in
-                    Button { game.sound.play("page", volume: 0.5); detail = c } label: {
-                        Text("\(c.name) · \(c.rank ?? "") · \(c.hours ?? "")").foregroundColor(c.tier == 3 ? Ink.gold : Ink.text)
-                    }.buttonStyle(Pill())
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 4)], spacing: 6) {
+                    ForEach(game.catalog?.demons ?? [], id: \.identity) { c in
+                        CardTile(image: cardFace(c), caption: "\(c.rank ?? "") · \(c.hours ?? "")", color: c.tier == 3 ? Ink.gold : Ink.text)
+                            .onTapGesture { game.sound.play("page", volume: 0.5); detail = c }
+                    }
                 }
             }.padding()
         }
@@ -219,10 +220,16 @@ struct TableView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     if let g = game.guide { GuidePanel(step: g.step) }
-                    serif(hourName(v.hour) + tr(" · lượt \(v.turn)   (lượt sau: \(v.nextHour ?? 0) giờ)", " · turn \(v.turn)   (next turn: \(v.nextHour ?? 0):00)"), 20, Ink.gold)
-                    serif(tr("Giờ này gọi được: ", "Callable now: ") + (v.ranksNow ?? []).map { $0 + ", " }.joined() + tr("Hoàng tử và Bá tước (mọi giờ)", "Princes and Earls (any hour)"), 13, Ink.dim)
-                    serif(tr("Bạn ", "You ") + "\(v.me.hp)/\(v.me.maxHp)\(statusLine(v.me))", 17)
-                    serif((game.online ? game.opName : tr("Địch", "Foe")) + " \(v.op.hp)/\(v.op.maxHp)\(statusLine(v.op))", 17)
+                    HStack(alignment: .center, spacing: 10) {
+                        ClockDial(hour: v.hour, next: v.nextHour ?? v.hour).frame(width: 72, height: 72)
+                        VStack(alignment: .leading, spacing: 2) {
+                            serif(hourName(v.hour) + tr(" · lượt \(v.turn)", " · turn \(v.turn)"), 20, Ink.gold)
+                            serif(tr("Lượt sau: \(v.nextHour ?? 0) giờ", "Next turn: \(v.nextHour ?? 0):00"), 13, Ink.dim)
+                            serif(tr("Giờ này gọi được: ", "Callable now: ") + (v.ranksNow ?? []).map { $0 + ", " }.joined() + tr("Hoàng tử và Bá tước (mọi giờ)", "Princes and Earls (any hour)"), 13, Ink.dim)
+                        }
+                    }
+                    HPBar(who: tr("Bạn", "You"), side: v.me)
+                    HPBar(who: game.online ? game.opName : tr("Địch", "Foe"), side: v.op)
                     if game.online { TurnTimer() }
 
                     Panel {
@@ -231,8 +238,11 @@ struct TableView: View {
                               + tr("Ô vật phẩm: ", "Item slot: ") + ((v.op.items ?? []).isEmpty ? tr("trống", "empty") : tr("có một lá úp", "one card face down")) + " · "
                               + ((v.op.sealCd ?? 0) > 0 ? tr("Ấn nghỉ \(v.op.sealCd ?? 0) lượt", "Seal rests \(v.op.sealCd ?? 0) turns") : tr("Ấn sẵn sàng", "Seal ready")), 14)
                         if let sp = v.op.spirit { serif(spiritLine(sp), 14) }
-                        ForEach(v.op.shown ?? [], id: \.identity) { c in
-                            Button(tr("Bạn thấy: ", "You see: ") + cardLine(c)) { detail = c }.buttonStyle(Pill())
+                        if let seen = v.op.shown, !seen.isEmpty {
+                            serif(tr("Bạn thấy trên tay địch:", "You can see in the foe's hand:"), 13, Ink.dim)
+                            CardStrip {
+                                ForEach(seen, id: \.identity) { c in CardTile(image: cardFace(c), caption: c.name, width: 84).onTapGesture { detail = c } }
+                            }
                         }
                     }
 
@@ -243,10 +253,16 @@ struct TableView: View {
                             serif((it.name ?? "") + (it.active ? "" : tr(" (có hiệu lực từ lượt sau)", " (works from next turn)")), 14)
                         }
                         if let sp = v.me.spirit { serif(spiritLine(sp), 14) }
-                        ForEach(0..<v.me.slots, id: \.self) { k in slotRow(k, v) }
-                        if let it = game.item {
-                            Button(tr("Vật phẩm: ", "Item: ") + it.name + tr("  (bấm để rút về)", "  (tap to take back)")) { if !game.waiting { game.item = nil } }.buttonStyle(Pill())
+                        CardStrip {
+                            ForEach(0..<v.me.slots, id: \.self) { k in slotTile(k) }
+                            if let it = game.item {
+                                CardTile(image: cardFace(it), caption: it.name).onTapGesture { if !game.waiting { game.item = nil } }
+                            }
                         }
+                        if !game.slots.isEmpty {
+                            serif(tr("Chạm lá trên bàn để đổi chiêu, giữ lâu để rút về tay.", "Tap a card on the table to change its ability; hold it to take it back."), 12, Ink.dim)
+                        }
+                        ForEach(0..<v.me.slots, id: \.self) { k in slotRow(k, v) }
                         if let sp = game.spirit {
                             Button(tr("Tinh linh mới: ", "New familiar: ") + sp.name + " · " + (sp.abil?[safe: game.spAb]?.n ?? "") + tr("  (bấm đổi chiêu, giữ để rút về)", "  (tap to change, hold to take back)")) { game.cycleSpiritAbility() }
                                 .buttonStyle(Pill())
@@ -272,10 +288,12 @@ struct TableView: View {
 
                     serif(game.swapMode ? tr("Bấm một lá để đổi nó lấy lá mới", "Tap a card to swap it for a new one")
                           : tr("Bấm lá để đặt ra bàn · giữ lâu để xem kỹ", "Tap a card to lay it · hold to read it"), 14, Ink.dim)
-                    ForEach(game.handLeft, id: \.identity) { c in
-                        Button { game.tapHand(c) } label: { Text(cardLine(c)).foregroundColor(c.tier == 3 ? Ink.gold : Ink.text) }
-                            .buttonStyle(Pill())
-                            .simultaneousGesture(LongPressGesture().onEnded { _ in detail = c })
+                    CardStrip {
+                        ForEach(game.handLeft, id: \.identity) { c in
+                            CardTile(image: cardFace(c), caption: handCaption(c), color: handColor(c), width: 104)
+                                .onTapGesture { game.tapHand(c) }
+                                .onLongPressGesture { detail = c }
+                        }
                     }
                     Spacer().frame(height: 12)
                     Button(game.online ? tr("Bỏ cuộc", "Give up") : tr("Bỏ ván, về màn đầu", "Leave the match")) { askLeave = true }.buttonStyle(Pill())
@@ -295,23 +313,127 @@ struct TableView: View {
             let s = game.slots[k]
             let a = s.card.abil?[safe: s.ab]
             let aim = a?.targeted == true ? tr(" → ô địch \(s.tgt + 1)", " → foe slot \(s.tgt + 1)") : ""
-            Button {
-                game.cycleAbility(k)
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(k + 1). \(s.card.name) · \(a?.n ?? "")\(aim)")
-                    Text(a?.d ?? "").font(.system(size: 13, design: .serif)).foregroundColor(Ink.dim)
-                    Text(tr("bấm đổi chiêu, giữ để rút về", "tap to change ability, hold to take back")).font(.system(size: 11, design: .serif)).foregroundColor(Ink.dim)
-                }
-            }
-            .buttonStyle(Pill())
-            .simultaneousGesture(LongPressGesture().onEnded { _ in game.takeBack(k) })
+            serif("\(k + 1). \(s.card.name) · \(a?.n ?? "")\(aim): \(a?.d ?? "")", 13)
             if v.sealReady && (game.sealable.contains(s.card.uid) || s.seal) {
                 Button(s.seal ? tr("✦ Ấn Solomon đang giữ con này (bấm để bỏ)", "✦ Solomon's Seal binds this one (tap to let go)")
                        : tr("Dùng Ấn Solomon cho con này", "Use Solomon's Seal on this one")) { game.toggleSeal(k) }.buttonStyle(Pill())
             }
+        }
+    }
+
+    /// A slot on the table: the demon laid there with its ability under it, or an empty frame.
+    @ViewBuilder func slotTile(_ k: Int) -> some View {
+        if k < game.slots.count {
+            let s = game.slots[k]
+            let a = s.card.abil?[safe: s.ab]
+            let cap = (a?.n ?? "") + (a?.targeted == true ? tr(" → ô \(s.tgt + 1)", " → slot \(s.tgt + 1)") : "") + (s.seal ? " ✦" : "")
+            CardTile(image: cardFace(s.card), caption: cap, color: s.seal ? Ink.gold : Ink.text)
+                .onTapGesture { game.cycleAbility(k) }
+                .onLongPressGesture { game.takeBack(k) }
         } else {
-            serif(tr("Ô quỷ \(k + 1): trống", "Demon slot \(k + 1): empty"), 14, Ink.dim)
+            CardTile(image: nil, caption: tr("Ô trống", "Empty slot"), color: Ink.dim)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- card faces
+
+private let faceCache = NSCache<NSString, UIImage>()
+
+/// A card's face, the same picture the web game draws (native/render-cards.js). A familiar's card carries
+/// its name, so it has one picture per language.
+func cardFace(_ c: Card) -> UIImage? {
+    let name = c.id.hasPrefix("sp_") ? "\(c.id).\(Lang.current)" : c.id
+    if let im = faceCache.object(forKey: name as NSString) { return im }
+    guard let url = Bundle.main.url(forResource: name, withExtension: "jpg", subdirectory: "cards"), let im = UIImage(contentsOfFile: url.path) else { return nil }
+    faceCache.setObject(im, forKey: name as NSString)
+    return im
+}
+
+/// A card picture with a short line under it; no picture draws an empty frame (a free slot).
+struct CardTile: View {
+    let image: UIImage?
+    let caption: String
+    var color: Color = Ink.text
+    var width: CGFloat = 100
+    var body: some View {
+        VStack(spacing: 2) {
+            Group {
+                if let image { Image(uiImage: image).resizable().scaledToFit() }
+                else { RoundedRectangle(cornerRadius: 8).fill(Color(red: 24 / 255, green: 16 / 255, blue: 10 / 255))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(red: 90 / 255, green: 66 / 255, blue: 40 / 255))) }
+            }
+            .frame(width: width, height: width * 1.4)
+            Text(caption).font(.system(size: 12, design: .serif)).foregroundColor(color)
+                .lineLimit(2).multilineTextAlignment(.center).frame(width: width)
+        }
+        .padding(3)
+        .contentShape(Rectangle())
+    }
+}
+
+/// A row of cards that scrolls sideways when it doesn't fit.
+struct CardStrip<Content: View>: View {
+    let content: Content
+    init(@ViewBuilder _ c: () -> Content) { content = c() }
+    var body: some View { ScrollView(.horizontal, showsIndicators: false) { HStack(alignment: .top, spacing: 2) { content } } }
+}
+
+func handCaption(_ c: Card) -> String {
+    switch c.kind {
+    case "demon": return (c.canCall ? "✓ " : "✗ ") + (c.rank ?? "")
+    case "spirit": return tr("Tinh linh", "Familiar")
+    default: return c.name
+    }
+}
+func handColor(_ c: Card) -> Color { c.kind == "demon" ? (c.canCall ? Ink.green : Ink.red) : Ink.text }
+
+/// "You 24/30" over a bar that empties as the side loses HP, then its statuses.
+struct HPBar: View {
+    let who: String
+    let side: Side
+    var body: some View {
+        let hp = max(0, side.hp), mx = max(1, side.maxHp)
+        VStack(alignment: .leading, spacing: 3) {
+            serif("\(who)  \(hp)/\(mx)\(statusLine(side))", 15)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 4).fill(Color(red: 40 / 255, green: 22 / 255, blue: 16 / 255))
+                    RoundedRectangle(cornerRadius: 4).fill(Color(red: hp * 3 <= mx ? 196 / 255 : 176 / 255, green: hp * 3 <= mx ? 64 / 255 : 46 / 255, blue: 40 / 255))
+                        .frame(width: g.size.width * CGFloat(min(hp, mx)) / CGFloat(mx))
+                    RoundedRectangle(cornerRadius: 4).stroke(Color(red: 90 / 255, green: 66 / 255, blue: 40 / 255))
+                }
+            }.frame(height: 10)
+        }
+    }
+}
+
+/// The 24-hour dial: day and night on the rim, a hand on the hour, a dot where the next turn falls.
+struct ClockDial: View {
+    let hour: Int
+    let next: Int
+    private func point(_ h: Int, _ r: CGFloat, _ c: CGPoint) -> CGPoint {
+        let a = Double(h * 15 - 90) * .pi / 180  // 0h at the top, a full turn in 24 hours
+        return CGPoint(x: c.x + CGFloat(cos(a)) * r, y: c.y + CGFloat(sin(a)) * r)
+    }
+    var body: some View {
+        Canvas { ctx, size in
+            let c = CGPoint(x: size.width / 2, y: size.height / 2), r = min(size.width, size.height) / 2 - 3
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)), with: .color(Color(red: 28 / 255, green: 22 / 255, blue: 40 / 255)))
+            var day = Path(); day.move(to: c)
+            day.addArc(center: c, radius: r, startAngle: .degrees(0), endAngle: .degrees(180), clockwise: false) // 6h to 18h
+            ctx.fill(day, with: .color(Color(red: 92 / 255, green: 70 / 255, blue: 34 / 255)))
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x - r * 0.72, y: c.y - r * 0.72, width: 1.44 * r, height: 1.44 * r)), with: .color(Ink.bg))
+            ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)), with: .color(Color(red: 184 / 255, green: 137 / 255, blue: 46 / 255)), lineWidth: 2)
+            for h in stride(from: 0, to: 24, by: 3) {
+                var t = Path(); t.move(to: point(h, r * (h % 6 == 0 ? 0.78 : 0.86), c)); t.addLine(to: point(h, r, c))
+                ctx.stroke(t, with: .color(Color(red: 184 / 255, green: 137 / 255, blue: 46 / 255)), lineWidth: 2)
+            }
+            var hand = Path(); hand.move(to: c); hand.addLine(to: point(hour, r * 0.9, c))
+            ctx.stroke(hand, with: .color(Ink.gold), lineWidth: 4)
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x - 4, y: c.y - 4, width: 8, height: 8)), with: .color(Ink.gold))
+            let n = point(next, r * 0.86, c)
+            ctx.fill(Path(ellipseIn: CGRect(x: n.x - 4, y: n.y - 4, width: 8, height: 8)), with: .color(Ink.text))
         }
     }
 }
@@ -376,7 +498,17 @@ struct RevealView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 serif(tr("Lượt \(result.turnPlayed): lật bài", "Turn \(result.turnPlayed): the reveal"), 20, Ink.gold)
-                ForEach(0..<2, id: \.self) { s in serif(playsLine(s), 15) }
+                ForEach(0..<2, id: \.self) { s in
+                    serif(playsLine(s), 15)
+                    if let p = result.plays[safe: s], !p.isEmpty {
+                        CardStrip {
+                            ForEach(Array(p.enumerated()), id: \.offset) { _, c in
+                                CardTile(image: cardFace(c), caption: (c.abil?[safe: c.ab ?? 0]?.n ?? "") + (c.failed == true ? tr(" · phản chủ", " · backlash") : ""),
+                                         color: c.failed == true ? Ink.red : Ink.text, width: 84)
+                            }
+                        }
+                    }
+                }
                 ForEach(Array(result.log.prefix(shown).enumerated()), id: \.offset) { _, e in
                     Panel {
                         serif((e.s == 0 ? tr("Bạn · ", "You · ") : foeName + " · ") + e.title, 14, e.s == 0 ? Ink.gold : Ink.red)
