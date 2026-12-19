@@ -188,7 +188,8 @@ public class MainActivity extends Activity implements Net.Listener {
         col.addView(button(tr("Về màn đầu", "Back to the title"), v -> showTitle()));
         JSONArray ds = catalog == null ? null : catalog.optJSONArray("demons");
         // three cards a row, each with its rank and hours under it
-        int cols = 3, w = Math.max(80, (getResources().getDisplayMetrics().widthPixels / Math.round(getResources().getDisplayMetrics().density) - 40) / cols - 8);
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        int cols = 3, w = Math.max(80, Math.round((dm.widthPixels / dm.density - 40) / cols - 8)); // in dp, kept fractional until the end
         LinearLayout row = null;
         for (int i = 0; ds != null && i < ds.length(); i++) {
             final JSONObject c = ds.optJSONObject(i);

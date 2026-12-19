@@ -12,6 +12,7 @@ def genAssets = layout.buildDirectory.dir('generated/hotf-assets')
 tasks.register('hotfAssets') {
     inputs.dir(new File(repoRoot, 'public'))
     inputs.dir(new File(repoRoot, 'native/core'))
+    inputs.dir(new File(repoRoot, 'native/cards'))
     outputs.dir(genAssets)
     doLast {
         def out = genAssets.get().asFile
