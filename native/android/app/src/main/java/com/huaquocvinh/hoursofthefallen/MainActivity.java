@@ -187,12 +187,13 @@ public class MainActivity extends Activity implements Net.Listener {
         col.addView(text(tr("Chạm một con quỷ để đọc chuyện về nó.", "Tap a demon to read its tale."), 14, DIM));
         col.addView(button(tr("Về màn đầu", "Back to the title"), v -> showTitle()));
         JSONArray ds = catalog == null ? null : catalog.optJSONArray("demons");
+        // three cards a row, each with its rank and hours under it
+        int cols = 3, w = Math.max(80, (getResources().getDisplayMetrics().widthPixels / Math.round(getResources().getDisplayMetrics().density) - 40) / cols - 8);
+        LinearLayout row = null;
         for (int i = 0; ds != null && i < ds.length(); i++) {
             final JSONObject c = ds.optJSONObject(i);
-            Button b = button(c.optString("name") + " · " + c.optString("rank") + " · " + c.optString("hours"), v -> showCard(c));
-            b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            if (c.optInt("tier") == 3) b.setTextColor(GOLD);
-            col.addView(b);
+            if (i % cols == 0) { row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); col.addView(row); }
+            row.addView(tile(cardImage(c), c.optString("rank") + " · " + c.optString("hours"), c.optInt("tier") == 3 ? GOLD : INK, w, v -> showCard(c), null));
         }
         show(col);
     }
@@ -372,13 +373,23 @@ public class MainActivity extends Activity implements Net.Listener {
         if (guide != null) col.addView(guidePanel());
 
         int hour = view.optInt("hour");
-        col.addView(text(hourName(hour) + " · " + tr("lượt ", "turn ") + view.optInt("turn") + tr("   (lượt sau: ", "   (next turn: ") + view.optInt("nextHour") + tr(" giờ)", ":00)"), 20, GOLD));
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(new ClockView(this, hour, view.optInt("nextHour")), new LinearLayout.LayoutParams(dp(72), dp(72)));
+        LinearLayout hourText = new LinearLayout(this);
+        hourText.setOrientation(LinearLayout.VERTICAL);
+        hourText.setPadding(dp(10), 0, 0, 0);
+        hourText.addView(text(hourName(hour) + " · " + tr("lượt ", "turn ") + view.optInt("turn"), 20, GOLD));
+        hourText.addView(text(tr("Lượt sau: ", "Next turn: ") + view.optInt("nextHour") + tr(" giờ", ":00"), 13, DIM));
         JSONArray ranks = view.optJSONArray("ranksNow");
         StringBuilder rk = new StringBuilder();
         for (int i = 0; ranks != null && i < ranks.length(); i++) { rk.append(ranks.optString(i)).append(", "); }
-        col.addView(text(tr("Giờ này gọi được: ", "Callable now: ") + rk + tr("Hoàng tử và Bá tước (mọi giờ)", "Princes and Earls (any hour)"), 13, DIM));
-        col.addView(text(tr("Bạn ", "You ") + me.optInt("hp") + "/" + me.optInt("maxHp") + statusLine(me), 17, INK));
-        col.addView(text((online ? opName : tr("Địch", "Foe")) + " " + op.optInt("hp") + "/" + op.optInt("maxHp") + statusLine(op), 17, INK));
+        hourText.addView(text(tr("Giờ này gọi được: ", "Callable now: ") + rk + tr("Hoàng tử và Bá tước (mọi giờ)", "Princes and Earls (any hour)"), 13, DIM));
+        top.addView(hourText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        col.addView(top);
+        col.addView(hpRow(tr("Bạn", "You"), me));
+        col.addView(hpRow(online ? opName : tr("Địch", "Foe"), op));
         if (online) {
             timerView = text("", 14, GOLD);
             col.addView(timerView);
@@ -393,9 +404,14 @@ public class MainActivity extends Activity implements Net.Listener {
                 + " · " + (op.optInt("sealCd") > 0 ? tr("Ấn nghỉ ", "Seal rests ") + op.optInt("sealCd") + tr(" lượt", " turns") : tr("Ấn sẵn sàng", "Seal ready")), 14, INK));
         if (op.optJSONObject("spirit") != null) foe.addView(text(spiritLine(op.optJSONObject("spirit")), 14, INK));
         JSONArray seen = op.optJSONArray("shown");
-        for (int i = 0; seen != null && i < seen.length(); i++) {
-            final JSONObject c = seen.optJSONObject(i);
-            foe.addView(cardButton(c, tr("Bạn thấy: ", "You see: "), v -> showCard(c)));
+        if (seen != null && seen.length() > 0) {
+            foe.addView(text(tr("Bạn thấy trên tay địch:", "You can see in the foe's hand:"), 13, DIM));
+            List<View> tiles = new ArrayList<>();
+            for (int i = 0; i < seen.length(); i++) {
+                final JSONObject c = seen.optJSONObject(i);
+                tiles.add(tile(cardImage(c), c.optString("name"), INK, 84, v -> showCard(c), null));
+            }
+            foe.addView(strip(tiles));
         }
         col.addView(foe);
 
@@ -411,23 +427,32 @@ public class MainActivity extends Activity implements Net.Listener {
         JSONObject sp = me.optJSONObject("spirit");
         if (sp != null) mine.addView(text(spiritLine(sp), 14, INK));
         int n = me.optInt("slots");
+        List<View> laid = new ArrayList<>();
         for (int k = 0; k < n; k++) {
             final int kk = k;
             if (k < slots.size()) {
                 Slot s = slots.get(k);
-                Button b = button(slotLabel(s, k), v -> cycleAbility(kk));
-                b.setOnLongClickListener(v -> { if (!waiting) { slots.remove(kk); sound.play("place", 0.5f); refreshCheck(); } return true; });
-                mine.addView(b);
+                JSONObject a = s.card.optJSONArray("abil").optJSONObject(s.ab);
+                String cap = a.optString("n") + (a.optBoolean("targeted") ? tr(" → ô ", " → slot ") + (s.tgt + 1) : "") + (s.seal ? " ✦" : "");
+                laid.add(tile(cardImage(s.card), cap, s.seal ? GOLD : INK, 100, v -> cycleAbility(kk),
+                        v -> { if (!waiting) { slots.remove(kk); sound.play("place", 0.5f); refreshCheck(); } return true; }));
+            } else laid.add(tile(null, tr("Ô trống", "Empty slot"), DIM, 100, null, null));
+        }
+        if (item != null) laid.add(tile(cardImage(item), item.optString("name"), INK, 100, v -> { if (!waiting) { item = null; refreshCheck(); } }, null));
+        mine.addView(strip(laid));
+        if (!slots.isEmpty()) mine.addView(text(tr("Chạm lá trên bàn để đổi chiêu, giữ lâu để rút về tay.", "Tap a card on the table to change its ability; hold it to take it back."), 12, DIM));
+        for (int k = 0; k < n; k++) {
+            final int kk = k;
+            if (k < slots.size()) {
+                Slot s = slots.get(k);
+                mine.addView(text(slotLabel(s, k), 13, INK));
                 boolean canSeal = slotCheck != null && slotCheck.optJSONObject(k) != null && slotCheck.optJSONObject(k).optBoolean("sealable");
                 if (view.optBoolean("sealReady") && (canSeal || s.seal)) {
                     mine.addView(button(s.seal ? tr("✦ Ấn Solomon đang giữ con này (chạm để bỏ)", "✦ Solomon's Seal binds this one (tap to let go)")
                             : tr("Dùng Ấn Solomon cho con này", "Use Solomon's Seal on this one"), v -> toggleSeal(kk)));
                 }
-            } else {
-                mine.addView(text(tr("Ô quỷ ", "Demon slot ") + (k + 1) + tr(": trống", ": empty"), 14, DIM));
             }
         }
-        if (item != null) mine.addView(button(tr("Vật phẩm: ", "Item: ") + item.optString("name") + tr("  (chạm để rút về)", "  (tap to take back)"), v -> { if (!waiting) { item = null; refreshCheck(); } }));
         if (spirit != null) {
             Button b = button(tr("Tinh linh mới: ", "New familiar: ") + spirit.optString("name") + " · " + abilName(spirit, spAb) + tr("  (chạm đổi chiêu, giữ để rút về)", "  (tap to change, hold to take back)"),
                     v -> { if (!waiting) { spAb = (spAb + 1) % spirit.optJSONArray("abil").length(); syncDraft(); showTable(); } });
@@ -462,13 +487,13 @@ public class MainActivity extends Activity implements Net.Listener {
                 : tr("Chạm lá để đặt ra bàn · giữ lâu để đọc kỹ", "Tap a card to lay it · hold to read it"), 14, DIM));
         JSONArray hand = me.optJSONArray("hand");
         Set<Integer> placed = placedUids();
+        List<View> inHand = new ArrayList<>();
         for (int i = 0; hand != null && i < hand.length(); i++) {
             final JSONObject c = hand.optJSONObject(i);
             if (placed.contains(c.optInt("uid"))) continue;
-            Button b = cardButton(c, "", v -> tapHand(c));
-            b.setOnLongClickListener(v -> { showCard(c); return true; });
-            col.addView(b);
+            inHand.add(tile(cardImage(c), handCaption(c), handColor(c), 104, v -> tapHand(c), v -> { showCard(c); return true; }));
         }
+        col.addView(strip(inHand));
         space(col, 12);
         col.addView(button(online ? tr("Bỏ cuộc", "Give up") : tr("Bỏ ván, về màn đầu", "Leave the match"), v -> askLeave()));
         show(col);
@@ -645,6 +670,13 @@ public class MainActivity extends Activity implements Net.Listener {
                 else if (x.optInt("tier") == 3 && king == null) king = x.optString("id");
             }
             col.addView(text(sb.toString(), 15, INK));
+            List<View> shown = new ArrayList<>();
+            for (int i = 0; i < p.length(); i++) {
+                final JSONObject x = p.optJSONObject(i);
+                shown.add(tile(cardImage(x), abilName(x, x.optInt("ab")) + (x.optBoolean("failed") ? tr(" · phản chủ", " · backlash") : ""),
+                        x.optBoolean("failed") ? RED : INK, 84, v -> showCard(x), null));
+            }
+            if (!shown.isEmpty()) col.addView(strip(shown));
         }
         if (king != null) { sound.play("kingbell", 0.9f); sound.play("voice_" + king, 1f); }
         LinearLayout lines = column();
@@ -717,32 +749,15 @@ public class MainActivity extends Activity implements Net.Listener {
 
     // ------------------------------------------------------------------ cards
 
-    private Button cardButton(JSONObject c, String prefix, View.OnClickListener on) {
-        StringBuilder sb = new StringBuilder(prefix).append(c.optString("name"));
-        if ("demon".equals(c.optString("kind"))) {
-            sb.append(" · ").append(c.optString("rank")).append(" · ").append(c.optString("hours"));
-            JSONArray cond = c.optJSONArray("cond");
-            if (cond != null) {
-                boolean ok = true;
-                for (int i = 0; i < cond.length(); i++) ok &= cond.optJSONObject(i).optBoolean("ok");
-                sb.append(ok ? tr("  ✓ gọi được", "  ✓ can be called") : tr("  ✗ chưa đủ điều kiện", "  ✗ conditions not met"));
-            }
-        } else if ("spirit".equals(c.optString("kind"))) sb.append(tr(" · tinh linh", " · familiar"));
-        else sb.append(tr(" · vật phẩm", " · item"));
-        Button b = button(sb.toString(), on);
-        b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        if (c.optInt("tier") == 3) b.setTextColor(GOLD);
-        return b;
-    }
-
     private void showCard(JSONObject c) {
         LinearLayout col = column();
-        Bitmap art = loadArt(c.optString("id"));
+        Bitmap art = cardImage(c);
+        if (art == null) art = loadArt(c.optString("id"));
         if (art != null) {
             ImageView img = new ImageView(this);
             img.setImageBitmap(art);
             img.setAdjustViewBounds(true);
-            col.addView(img, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220)));
+            col.addView(img, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(260)));
         }
         if (c.has("rank")) col.addView(text(c.optString("rank") + " · " + c.optString("hours"), 14, DIM));
         if (c.has("lore")) col.addView(text(c.optString("lore"), 14, INK));
@@ -765,6 +780,135 @@ public class MainActivity extends Activity implements Net.Listener {
                 .setTitle(c.optString("name")).setView(sv).setPositiveButton(tr("Đóng", "Close"), null).show();
     }
 
+    // ---- card faces: the same pictures the web game draws (native/render-cards.js), in assets/cards
+
+    private final android.util.LruCache<String, Bitmap> faces = new android.util.LruCache<>(60);
+
+    private Bitmap face(String file) {
+        Bitmap b = faces.get(file);
+        if (b != null) return b;
+        try (InputStream in = getAssets().open("cards/" + file + ".jpg")) { b = BitmapFactory.decodeStream(in); }
+        catch (Exception e) { return null; }
+        if (b != null) faces.put(file, b);
+        return b;
+    }
+
+    /** A card's face; a familiar's card carries its name, so it has one picture per language. */
+    private Bitmap cardImage(JSONObject c) {
+        String id = c.optString("id");
+        return face(id.startsWith("sp_") ? id + "." + T.lang : id);
+    }
+
+    /** A card picture with a short line under it. No picture: an empty frame (a free slot). */
+    private LinearLayout tile(Bitmap bm, String caption, int color, int wDp, View.OnClickListener on, View.OnLongClickListener onLong) {
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        t.setPadding(dp(3), dp(3), dp(3), dp(3));
+        View pic;
+        if (bm != null) {
+            ImageView img = new ImageView(this);
+            img.setImageBitmap(bm);
+            img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            pic = img;
+        } else {
+            pic = new View(this);
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(Color.rgb(24, 16, 10)); g.setCornerRadius(dp(8)); g.setStroke(dp(1), Color.rgb(90, 66, 40));
+            pic.setBackground(g);
+        }
+        t.addView(pic, new LinearLayout.LayoutParams(dp(wDp), Math.round(dp(wDp) * 1.4f)));
+        TextView cap = text(caption, 12, color);
+        cap.setGravity(Gravity.CENTER_HORIZONTAL);
+        cap.setMaxLines(2);
+        t.addView(cap, new LinearLayout.LayoutParams(dp(wDp), ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (on != null) t.setOnClickListener(on);
+        if (onLong != null) t.setOnLongClickListener(onLong);
+        return t;
+    }
+
+    /** A row of cards that scrolls sideways when it doesn't fit. */
+    private View strip(List<View> tiles) {
+        android.widget.HorizontalScrollView sv = new android.widget.HorizontalScrollView(this);
+        sv.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (View v : tiles) row.addView(v);
+        sv.addView(row);
+        return sv;
+    }
+
+    private String handCaption(JSONObject c) {
+        switch (c.optString("kind")) {
+            case "demon": {
+                JSONArray cond = c.optJSONArray("cond");
+                boolean ok = true;
+                for (int i = 0; cond != null && i < cond.length(); i++) ok &= cond.optJSONObject(i).optBoolean("ok");
+                return (ok ? "✓ " : "✗ ") + c.optString("rank");
+            }
+            case "spirit": return tr("Tinh linh", "Familiar");
+            default: return c.optString("name");
+        }
+    }
+
+    private int handColor(JSONObject c) {
+        if (!"demon".equals(c.optString("kind"))) return INK;
+        JSONArray cond = c.optJSONArray("cond");
+        for (int i = 0; cond != null && i < cond.length(); i++) if (!cond.optJSONObject(i).optBoolean("ok")) return RED;
+        return GREEN;
+    }
+
+    /** "You 24/30" over a bar that empties as the side loses HP, then its statuses. */
+    private LinearLayout hpRow(String who, JSONObject side) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(4), 0, dp(2));
+        int hp = Math.max(0, side.optInt("hp")), max = Math.max(1, side.optInt("maxHp"));
+        box.addView(text(who + "  " + hp + "/" + max + statusLine(side), 15, INK));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        GradientDrawable back = new GradientDrawable();
+        back.setColor(Color.rgb(40, 22, 16)); back.setCornerRadius(dp(4)); back.setStroke(dp(1), Color.rgb(90, 66, 40));
+        bar.setBackground(back);
+        View fill = new View(this);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(hp * 3 <= max ? Color.rgb(196, 64, 44) : Color.rgb(176, 46, 38)); g.setCornerRadius(dp(4));
+        fill.setBackground(g);
+        bar.addView(fill, new LinearLayout.LayoutParams(0, dp(10), hp));
+        bar.addView(new View(this), new LinearLayout.LayoutParams(0, dp(10), max - Math.min(hp, max)));
+        box.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10)));
+        return box;
+    }
+
+    /** The 24-hour dial: day and night on the rim, a hand on the hour, a dot where the next turn falls. */
+    static final class ClockView extends View {
+        private final int hour, next;
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        ClockView(android.content.Context c, int hour, int next) { super(c); this.hour = hour; this.next = next; }
+        private float ang(int h) { return (float) Math.toRadians(h * 15 - 90); } // 0h at the top, a full turn in 24 hours
+        @Override protected void onDraw(android.graphics.Canvas cv) {
+            float w = getWidth(), cx = w / 2, cy = getHeight() / 2f, r = Math.min(cx, cy) - 3;
+            android.graphics.RectF box = new android.graphics.RectF(cx - r, cy - r, cx + r, cy + r);
+            p.setStyle(android.graphics.Paint.Style.FILL);
+            p.setColor(Color.rgb(28, 22, 40)); cv.drawCircle(cx, cy, r, p);
+            p.setColor(Color.rgb(92, 70, 34)); cv.drawArc(box, 6 * 15 - 90, 12 * 15, true, p); // 6h to 18h: day
+            p.setColor(BG); cv.drawCircle(cx, cy, r * 0.72f, p);
+            p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(Color.rgb(184, 137, 46));
+            cv.drawCircle(cx, cy, r, p);
+            for (int h = 0; h < 24; h += 3) {
+                float a = ang(h), r0 = r * (h % 6 == 0 ? 0.78f : 0.86f);
+                cv.drawLine(cx + (float) Math.cos(a) * r0, cy + (float) Math.sin(a) * r0, cx + (float) Math.cos(a) * r, cy + (float) Math.sin(a) * r, p);
+            }
+            p.setStrokeWidth(4); p.setColor(GOLD);
+            float a = ang(hour);
+            cv.drawLine(cx, cy, cx + (float) Math.cos(a) * r * 0.9f, cy + (float) Math.sin(a) * r * 0.9f, p);
+            p.setStyle(android.graphics.Paint.Style.FILL);
+            cv.drawCircle(cx, cy, 4, p);
+            float b = ang(next);
+            p.setColor(INK); cv.drawCircle(cx + (float) Math.cos(b) * r * 0.86f, cy + (float) Math.sin(b) * r * 0.86f, 4, p);
+        }
+    }
+
     private Bitmap loadArt(String id) {
         try (InputStream in = getAssets().open("art/" + id + ".jpg")) { return BitmapFactory.decodeStream(in); }
         catch (Exception e) { return null; }
@@ -773,8 +917,7 @@ public class MainActivity extends Activity implements Net.Listener {
     private String slotLabel(Slot s, int k) {
         JSONObject a = s.card.optJSONArray("abil").optJSONObject(s.ab);
         String t = a.optBoolean("targeted") ? tr(" → ô địch ", " → foe slot ") + (s.tgt + 1) : "";
-        return (k + 1) + ". " + s.card.optString("name") + " · " + a.optString("n") + t + "\n" + a.optString("d")
-                + tr("\n(chạm đổi chiêu, giữ để rút về)", "\n(tap to change ability, hold to take back)");
+        return (k + 1) + ". " + s.card.optString("name") + " · " + a.optString("n") + t + ": " + a.optString("d");
     }
 
     private static String abilName(JSONObject card, int ab) {

@@ -21,6 +21,7 @@ tasks.register('hotfAssets') {
         project.copy { from new File(repoRoot, 'public/assets/art'); into new File(out, 'art') }
         project.copy { from new File(repoRoot, 'public/assets/music'); into new File(out, 'music') }
         project.copy { from new File(repoRoot, 'public/assets/sfx'); into new File(out, 'sfx') }
+        project.copy { from new File(repoRoot, 'native/cards'); into new File(out, 'cards') }
     }
 }
 
@@ -32,8 +33,8 @@ android {
         applicationId 'com.huaquocvinh.hoursofthefallen'
         minSdk 24
         targetSdk 35
-        versionCode 2
-        versionName '0.2.0'
+        versionCode 3
+        versionName '0.3.0'
     }
 
     sourceSets {

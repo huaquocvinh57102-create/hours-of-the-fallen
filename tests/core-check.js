@@ -94,3 +94,16 @@ console.log('core deterministic ok');
   if (!seen) throw new Error('no familiar case met');
   console.log(`core familiar ok: ${seen} demons judged with a new familiar`);
 }
+
+// Every card the apps can show has a face in native/cards (node native/render-cards.js makes them).
+{
+  const dir = path.join(__dirname, '..', 'native', 'cards'), missing = [];
+  for (const lang of ['vi', 'en']) {
+    const cat = engine(lang)('catalog');
+    for (const c of cat.demons.concat(cat.items)) if (!fs.existsSync(path.join(dir, c.id + '.jpg'))) missing.push(c.id);
+    for (const c of cat.spirits) if (!fs.existsSync(path.join(dir, `${c.id}.${lang}.jpg`))) missing.push(`${c.id}.${lang}`);
+  }
+  if (!fs.existsSync(path.join(dir, 'back.jpg'))) missing.push('back');
+  if (missing.length) throw new Error('card faces missing (run node native/render-cards.js): ' + [...new Set(missing)].join(', '));
+  console.log('core card faces ok');
+}
