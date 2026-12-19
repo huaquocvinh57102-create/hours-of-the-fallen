@@ -23,6 +23,8 @@ gradle -p native/android assembleDebug        # Android APK (needs the Android S
 cd native/ios && xcodegen && open HoursOfTheFallen.xcodeproj   # iOS (Mac, Xcode, Node)
 ```
 
+Store release (signing, texts, images, upload): see [`store/README.md`](../store/README.md).
+
 CI: `.github/workflows/native.yml` builds both on every pull request and keeps the Android APK as a
 download. Nothing is signed or uploaded to a store from there.
 

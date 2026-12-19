@@ -5,6 +5,7 @@
         android:label="Hours of the Fallen"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="false"
         android:theme="@style/Theme.Hotf">
         <activity
             android:name=".MainActivity"

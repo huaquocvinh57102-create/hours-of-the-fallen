@@ -8,3 +8,6 @@ native/android/.gradle/
 native/android/build/
 native/android/app/build/
 native/android/local.properties
+native/android/keystore.properties
+*.jks
+*.p8
