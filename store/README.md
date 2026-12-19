@@ -55,7 +55,7 @@ Mỗi lần nộp phải tăng `versionCode` trong `native/android/app/build.gra
 | App access | Dùng được hết, không cần đăng nhập |
 | Category | Game › Card |
 | Target audience | 13 tuổi trở lên, không chọn nhóm trẻ em |
-| Content rating (IARC) | Game. Bạo lực giả tưởng nhẹ, không máu. Chủ đề quỷ và ma thuật. Người chơi có tương tác (thấy biệt danh của nhau, không có chat). Không cờ bạc |
+| Content rating (IARC) | Game. Bạo lực giả tưởng nhẹ, có gươm, tranh không có máu. Chủ đề quỷ và ma thuật, có nhắc xác chết, mồ mả. Có nhắc tới rượu. Người chơi có tương tác (thấy biệt danh của nhau, không có chat, chỉ có 8 câu soạn sẵn). Không cờ bạc |
 | Data safety | Có xử lý **tên** (biệt danh tự gõ, không bắt buộc) và **nước đi trong ván**, chỉ khi chơi online, chỉ trong bộ nhớ (ephemeral), để app hoạt động. Không chia sẻ. Có mã hoá khi truyền. Không có tài khoản |
 
 Các lần sau: `node store/deploy.mjs play upload alpha` tạo bản **nháp**; mở Play Console xem lại rồi bấm phát hành.
@@ -80,7 +80,7 @@ Các lần sau: `node store/deploy.mjs play upload alpha` tạo bản **nháp**;
 | Category | Games › Card; phụ: Strategy |
 | Giá | Miễn phí |
 | App Privacy | **Data Not Collected** (biệt danh và nước đi chỉ ở trong bộ nhớ khi ván đang chạy). Nhớ bấm **Publish** |
-| Age rating | Bạo lực hoạt hình, giả tưởng: ít. Chủ đề kinh dị: ít. Còn lại: không |
+| Age rating | Mức ít/nhẹ: bạo lực giả tưởng, kinh dị, rượu (Zagan biến máu thành rượu), vũ khí (gươm). Còn lại: không. Apple tính ra 12+ |
 | Export compliance | Đã khai trong app: chỉ dùng mã hoá chuẩn (HTTPS) |
 | Support URL | `https://alexandervandorthetoilet.itch.io/hours-of-the-fallen`. Trang này phải có cách liên hệ |
 | App Review | `store/ios/review-notes.txt`, kèm tên, số điện thoại, email người liên hệ |
